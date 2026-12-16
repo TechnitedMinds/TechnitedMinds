@@ -1,69 +1,45 @@
-# Technited Minds - Professional Portfolio
+# Technited Minds — Official Website
 
-This repository contains the source code for the official website of **Technited Minds**, a technology studio building practical AI integrations, custom web products, automation tools, and focused apps.
+Source code for **[technitedminds.com](https://technitedminds.com/)** — the interactive 3D studio showcase for **Technited Minds** (founded by [Adarsh Sahu](https://github.com/sahuadarsh0)).
 
-The live website can be visited at [technitedminds.com](https://technitedminds.com/).
+## Architecture
 
-## About The Project
+One page on an interactive All-Dark Void sea of 3D keycaps rendered with Three.js. Words are plain semantic HTML; the instanced WebGL keycap sea, wave physics, and standing product screens run behind them with graceful fallback when WebGL is unavailable.
 
-This website serves as the digital storefront for Technited Minds, showcasing our active projects, research initiatives, and core competencies. The design philosophy combines a futuristic aesthetic with a clean, intuitive user experience.
+### Key Files
+- [`src/content.ts`](src/content.ts) — Single-file config for studio identity, flagship products, "More work" entries, and interactive hints.
+- [`src/keys/KeyboardPage.tsx`](src/keys/KeyboardPage.tsx) — Page layout, lazy 3D scene mount, jump navigation, and modal integration.
+- [`src/keys/scene.ts`](src/keys/scene.ts) — Three.js instanced keycap mesh, CPU height-field ripple simulation, real-time screen reflections, stealth glass shield, and swipe-per-stop scroll engine.
+- [`src/keys/canvases.ts`](src/keys/canvases.ts) — Live procedural high-DPI Canvas screens for **Audio Amigos**, **CardVault**, and **Prompt Optimizer**.
+- [`src/keys/timeline.ts`](src/keys/timeline.ts) — Nine scroll stops and easing curves across Hero, products, More work, and Contact.
+- [`src/keys/shaders.ts`](src/keys/shaders.ts) — Shared GLSL vertex/fragment shaders for keycap geometry, legend atlas, and screen reflections.
+- [`src/components/ContactModal.tsx`](src/components/ContactModal.tsx) — Frosted inquiry modal with EmailJS delivery, WhatsApp handoff, direct call, and auto-prefilled product early access.
+- [`src/components/LegalModal.tsx`](src/components/LegalModal.tsx) — Hash-routed `#privacy-policy` and `#terms` modals.
 
-### Key Features:
-- **Modern Tech Stack**: Built with Vite for a blazing-fast development experience and Tailwind CSS for a utility-first styling workflow.
-- **Glass Morphism UI**: A sleek, translucent interface creates a sense of depth and modernity.
-- **Dynamic & Responsive**: Fully responsive design that looks great on all devices, from mobile phones to desktop monitors.
-- **Project Showcase**: A dedicated section to highlight active tools, planned builds, and client-ready capabilities.
-- **Contact Form**: A themed EmailJS inquiry form with a WhatsApp handoff for app, website, and AI workflow requests.
+## Featured Products
 
-## Technologies Used
+1. **Calibre** — Real-time AI mock interview studio with Gemini Live Voice, browser gaze tracking, and verbatim filler forensics.
+2. **Audio Amigos** — Live web studio turning text prompts into structured audio scripts and voice-ready narration ([audiosamigos.technitedminds.com](https://audiosamigos.technitedminds.com)).
+3. **Adrish** — Native Rust & Tauri stealth interview co-pilot (`NSWindowSharingNone`) with local Metal GPU voice and live coding workbench.
+4. **CardVault** — 100% offline Android card wallet with AES-256-GCM Tink encryption, CameraX OCR, NFC EMV reading, and gyroscopic 3D cards.
 
-- **Build Tool**: [Vite](https://vitejs.dev/)
-- **Styling**: [Tailwind CSS](https://tailwindcss.com/)
-- **JavaScript**: Vanilla JS (ES6 Modules)
-- **Deployment**: Hosted on a standard web server.
+### More Work
+- **Prompt Optimizer** ([promptoptimizer.technitedminds.com](https://promptoptimizer.technitedminds.com))
+- **WifiCam Studio** ([sahuadarsh0/wificam](https://github.com/sahuadarsh0/wificam))
+- **WaterBud** ([sahuadarsh0/WaterBud](https://github.com/sahuadarsh0/WaterBud))
+- **HasdeoApp** ([TechnitedMinds/HasdeoApp](https://github.com/TechnitedMinds/HasdeoApp))
+- **Adarsh Sahu** — Founder · Android Engineer @ Lenskart
 
-## Projects Highlighted
-
-The portfolio currently features the following systems:
-
-1.  **Prompt Optimizer**: An active AI refinement engine designed to enhance the accuracy and context-retention of Large Language Model (LLM) prompts.
-2.  **Audio Amigos**: A text-to-audio workflow for creating structured scripts and voice-ready content.
-3.  **Astarva Interview Assistant**: A planned interview practice assistant with guided prompts, answer structure, and review support.
-4.  **Offline Wallet**: A planned Android-first wallet for local voucher and payment record access.
-5.  **WearOS Water Reminder**: A smartwatch hydration reminder focused on lightweight alerts, haptic feedback, and battery-conscious scheduling.
-6.  **Custom Client Builds**: App, automation, landing page, and AI workflow requests handled through the contact form.
-
-## Setup and Development
-
-To run this project locally, follow these steps:
-
-1.  **Clone the repository**:
-    ```bash
-    git clone https://github.com/TechnitedMinds/TechnitedMinds.git
-    ```
-2.  **Navigate to the project directory**:
-    ```bash
-    cd TechnitedMinds
-    ```
-3.  **Install dependencies**:
-    ```bash
-    npm install
-    ```
-4.  **Start the development server**:
-    ```bash
-    npm run dev
-    ```
-    This will start a local server, typically at `http://localhost:5173`.
-
-### Build for Production
-
-To create a production-ready build, run:
+## Development
 
 ```bash
-npm run build
+npm install
+npm run dev       # http://localhost:5173
+npm run typecheck # strict TypeScript check
+npm run build     # tsc -b && vite build -> dist/
+npm run preview   # preview production build locally
 ```
-The optimized and minified files will be placed in the `dist/` directory, ready for deployment.
 
-## Contact
+## Deployment
 
-To get in touch, use the contact form on [technitedminds.com](https://technitedminds.com/), the WhatsApp/call icons on the website, or email [hello@technitedminds.com](mailto:hello@technitedminds.com).
+Pushing to `main` triggers [`.github/workflows/static.yml`](.github/workflows/static.yml), which installs dependencies, runs `npm run build`, and deploys `dist/` (including preserved `public/` routes for `PromptOptimizer`, `AudiosAmigos`, and `admin/permissions/mma`) to GitHub Pages.

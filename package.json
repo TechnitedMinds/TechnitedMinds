@@ -1,25 +1,29 @@
 {
   "name": "technitedminds",
-  "version": "1.0.0",
-  "description": "Hosted on [Technited Minds](http://technitedminds.com/)",
-  "main": "script.js",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Official website for Technited Minds — hosted at https://technitedminds.com/",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
-  },
-  "bugs": {
-    "url": "https://github.com/TechnitedMinds/TechnitedMinds/issues"
-  },
-  "homepage": "https://github.com/TechnitedMinds/TechnitedMinds#readme",
-  "devDependencies": {
-    "autoprefixer": "^10.4.22",
-    "postcss": "^8.5.6",
-    "tailwindcss": "^3.4.18",
-    "vite": "^7.2.6"
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
-    "@emailjs/browser": "^4.4.1"
+    "@emailjs/browser": "^4.4.1",
+    "@fontsource-variable/archivo": "^5.3.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.0",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@types/three": "^0.169.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.7"
   }
 }
