@@ -2,7 +2,7 @@
 
 export const studio = {
   name: "Technited Minds",
-  tagline: "Applied AI & Native Systems — Founded by Adarsh Sahu.",
+  tagline: "Apps and tools built by Technited Minds.",
   email: "hello@technitedminds.com",
   phone: "+918817259080",
   phoneDisplay: "+91 88172 59080",
@@ -11,11 +11,7 @@ export const studio = {
   twitter: "https://x.com/technitedminds",
   linkedin: "https://www.linkedin.com/in/sahuadarsh0/",
   founderGithub: "https://github.com/sahuadarsh0",
-  headline: ["Applied AI.", "Native Systems."],
-  subline:
-    "Local-first AI software, stealth desktop tools, and resilient mobile products crafted from Bengaluru.",
-  /** Spelled in 3D raised keycaps on the hero screen. */
-  spelled: ["TECHNITED", "MINDS"] as const,
+  headline: ["Apps & tools", "built to work."],
 };
 
 export const emailConfig = {
@@ -29,29 +25,24 @@ export interface ProductScene {
   name: string;
   tag: string;
   highlight?: boolean;
-  /** Concise capability chips displayed below the copy so every section feels rich and grounded. */
   specs: string[];
-  /** First line shows on entry; second line swaps in once the 3D scene makes its point. */
   lines: string[];
   action: string;
   href?: string;
   inquirySubject?: string;
 }
 
-/**
- * The four flagship products in scroll order.
- * Calibre and Adrish lead as the twin highlight showcase.
- */
+/** Four flagship products in scroll order. Calibre and Adrish lead as highlights. */
 export const products: ProductScene[] = [
   {
     id: "calibre",
     name: "Calibre",
-    tag: "Highlight · AI Mock Interview Studio",
+    tag: "Highlight · Mock Interviews",
     highlight: true,
-    specs: ["Gemini Live Voice", "6-Axis Gaze Vision", "Filler Forensics"],
+    specs: ["Live Voice", "Eye Contact", "Session Scorecard"],
     lines: [
-      "Practice on camera. Know how you actually hold the room.",
-      "Sub-second Gemini voice, live eye-line tracking, and verbatim filler forensics.",
+      "Practice interviews on camera.",
+      "Real-time voice, gaze tracking, and clear feedback.",
     ],
     action: "Request Early Access",
     inquirySubject: "Early access inquiry — Calibre",
@@ -59,12 +50,12 @@ export const products: ProductScene[] = [
   {
     id: "adrish",
     name: "Adrish",
-    tag: "Highlight · Stealth Desktop Co-Pilot",
+    tag: "Highlight · Interview Co-Pilot",
     highlight: true,
-    specs: ["6.1 MB Rust + Tauri", "NSWindowSharingNone", "Dual Metal Whisper"],
+    specs: ["Mac Desktop", "Hidden on Screen Share", "Live Coding"],
     lines: [
-      "Live coding and system design, right beneath your webcam.",
-      "Unseen by screen share. Before vs After — nothing leaks through.",
+      "Live coding help right below your camera.",
+      "Hidden from screen share. Only you see it.",
     ],
     action: "Request Early Access",
     inquirySubject: "Early access inquiry — Adrish",
@@ -73,10 +64,10 @@ export const products: ProductScene[] = [
     id: "cardvault",
     name: "CardVault",
     tag: "Offline Android Wallet",
-    specs: ["AES-256-GCM Tink", "NFC EMV + OCR", "Zero Network"],
+    specs: ["AES-256 Encrypted", "NFC & Camera Scan", "100% Offline"],
     lines: [
-      "Every physical card, encrypted 100% offline on Android.",
-      "Hardware Keystore encryption, NFC tap-to-read, and 3D tilt-and-flip cards.",
+      "Keep all your cards safely offline on Android.",
+      "Encrypted on your phone with zero internet access.",
     ],
     action: "Request Early Access",
     inquirySubject: "Early access inquiry — CardVault",
@@ -84,11 +75,11 @@ export const products: ProductScene[] = [
   {
     id: "audio",
     name: "Audio Amigos",
-    tag: "Live Script-to-Voice Studio",
-    specs: ["Multi-Speaker Scripts", "48 kHz Stereo", "Web Studio"],
+    tag: "Audio Studio",
+    specs: ["Script Builder", "Multi-Voice", "Web App"],
     lines: [
-      "Turn plain text prompts into voice-ready studio audio.",
-      "Structured scripts and natural narration for demos, learning, and media.",
+      "Turn plain text into voice-ready audio.",
+      "Clean scripts and narration ready to share.",
     ],
     action: "Open Audio Amigos",
     href: "https://audiosamigos.technitedminds.com",
@@ -101,47 +92,45 @@ export interface WorkItem {
   name: string;
   note: string;
   href?: string;
-  /** Every entry raises its own bespoke 3D visual screen on hover/focus. */
   screen: MoreScreenKey;
 }
 
-/** The "More work" list — every item has a dedicated 3D screen and musical sound feedback. */
 export const more: { title: string; items: WorkItem[] } = {
   title: "More work",
   items: [
     {
       name: "Horby",
-      note: "Private AI dictation · macOS, Win & Linux",
+      note: "Desktop voice typing & notes",
       href: "https://github.com/sahuadarsh0/horby",
       screen: "horby",
     },
     {
       name: "Prompt Optimizer",
-      note: "Gemini prompt studio · Live",
+      note: "Prompt editor · Live",
       href: "https://promptoptimizer.technitedminds.com",
       screen: "prompt",
     },
     {
       name: "WifiCam Studio",
-      note: "4K Android-to-PC webcam · Rust",
+      note: "Android-to-PC 4K webcam",
       href: "https://github.com/sahuadarsh0/wificam",
       screen: "wificam",
     },
     {
       name: "WaterBud",
-      note: "WearOS hydration reminder",
+      note: "Wear OS water reminder",
       href: "https://github.com/sahuadarsh0/WaterBud",
       screen: "waterbud",
     },
     {
       name: "HasdeoApp",
-      note: "Grocery & commerce · Android",
+      note: "Grocery shopping app",
       href: "https://github.com/TechnitedMinds/HasdeoApp",
       screen: "hasdeo",
     },
     {
       name: "Adarsh Sahu",
-      note: "Founder, Technited Minds · Android @ Lenskart",
+      note: "Founder · Android @ Lenskart",
       href: "https://www.linkedin.com/in/sahuadarsh0/",
       screen: "founder",
     },
@@ -150,21 +139,17 @@ export const more: { title: string; items: WorkItem[] } = {
 
 export const contact = {
   title: "Let’s build.",
-  text: "Applied AI products, native apps, and custom engineering. Share your brief and we’ll reply with next steps.",
-  /** Spelled in 3D keys on the final screen. */
+  text: "Have an app or product idea? Send a note and we’ll get back to you.",
   spelled: "HELLO",
 };
 
-/** Contextual interactive hints in the bottom-left corner. */
 export const hints = {
-  typeName: "Type your name. Go on.",
-  typeNameTouch: "Type your name",
-  typing: "The keys spell it. Keep typing.",
-  locked: "Stealth shield active — click or type to test.",
-  lockedTouch: "Stealth shield active — tap the keys.",
-  stopped: (n: number) => `${n} ${n === 1 ? "touch" : "touches"} stopped. Invisible to screen share.`,
-  vaultUnlock: "Click screen to unlock CardVault.",
-  vaultUnlockTouch: "Tap screen to unlock CardVault.",
-  vaultFlip: "Click card to flip 3D front / back.",
-  vaultFlipTouch: "Tap card to flip front / back.",
+  hero: "Scroll to explore",
+  locked: "Screen share shield on — click or type to test.",
+  lockedTouch: "Screen share shield on — tap to test.",
+  stopped: (n: number) => `${n} ${n === 1 ? "tap" : "taps"} blocked.`,
+  vaultUnlock: "Click screen to unlock.",
+  vaultUnlockTouch: "Tap screen to unlock.",
+  vaultFlip: "Click card to flip.",
+  vaultFlipTouch: "Tap card to flip.",
 };

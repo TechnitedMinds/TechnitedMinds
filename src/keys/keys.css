@@ -1,15 +1,15 @@
-/* Eye-friendly warm obsidian & alabaster tokens. `live` is set while the 3D scene runs. */
+/* Deep pitch-black PCB & eye-friendly alabaster tokens. `live` is set while the 3D scene runs. */
 :root {
   color-scheme: dark;
-  --bg: #0b0c0f;
-  --ink: #f2efe9;
-  --soft: #c0bdb5;
-  --muted: #9c9991;
+  --bg: #030406;
+  --ink: #f2f1ed;
+  --soft: #b8b8b4;
+  --muted: #8c8d90;
   --accent: #e4c596;
   --accent-soft: rgba(228, 197, 150, 0.16);
-  --shade: 11, 12, 15;
-  --btn: #f2efe9;
-  --bi: #141518;
+  --shade: 3, 4, 6;
+  --btn: #f2f1ed;
+  --bi: #090a0d;
 }
 
 * {

@@ -702,31 +702,29 @@ export function drawFounderDossier(ctx: CanvasRenderingContext2D, W: number, H: 
   roundRect(ctx, 360, 76, 286, 36, 18, "rgba(147,216,192,0.14)", "rgba(147,216,192,0.42)");
   text(ctx, "ANDROID ENGINEER · LENSKART", 503, 99, 12, "#93d8c0", 700, "center", MONO_FONT);
 
-  text(ctx, "BENGALURU, INDIA", W - 78, 99, 12, "#9c9991", 600, "right", MONO_FONT);
-
   // Main Name & Bio
   text(ctx, "Adarsh Sahu", 76, 194, 58, "#f2efe9", 700);
-  text(ctx, "Building production Android architecture at Lenskart by day,", 76, 246, 21, "#d6d3cb", 400);
-  text(ctx, "and shipping local-first AI & native tools through Technited Minds.", 76, 278, 21, "#b5b2aa", 400);
+  text(ctx, "Building Android apps at Lenskart,", 76, 246, 22, "#d6d3cb", 400);
+  text(ctx, "and creating independent products at Technited Minds.", 76, 278, 22, "#b5b2aa", 400);
 
   // Three capability pillars
   const pillars = [
     {
-      kicker: "DAY JOB · SCALE",
-      title: "Mobile Platform @ Lenskart",
-      lines: ["Production Android architecture,", "Jetpack Compose UI systems, and", "runtime startup & memory profiling."],
+      kicker: "WORK",
+      title: "Android @ Lenskart",
+      lines: ["Production Android apps,", "Jetpack Compose UI, and", "mobile app performance."],
       accent: "#93d8c0",
     },
     {
-      kicker: "STUDIO · FOUNDER",
+      kicker: "FOUNDER",
       title: "Technited Minds",
-      lines: ["End-to-end product studio shipping", "Calibre, Adrish, Horby, CardVault,", "Audio Amigos & Prompt Optimizer."],
+      lines: ["Building Calibre, Adrish,", "CardVault, Horby, Audio Amigos,", "and Prompt Optimizer."],
       accent: "#e4c596",
     },
     {
-      kicker: "CORE STACK",
-      title: "Kotlin · Rust · AI",
-      lines: ["Android SDK, Compose, Media3,", "Rust / Tauri desktop apps, Gemini", "Live Voice & local Metal inference."],
+      kicker: "TECH STACK",
+      title: "Kotlin · Rust · Web",
+      lines: ["Android SDK, Compose, Room,", "Rust / Tauri desktop apps,", "and modern web tools."],
       accent: "#d8ccff",
     },
   ];

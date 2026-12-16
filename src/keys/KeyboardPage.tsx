@@ -103,13 +103,12 @@ export default function KeyboardPage() {
       <main>
         <section id="hero">
           <div className="pin">
-            <span className="eyebrow">Technited Minds · Founded by Adarsh Sahu</span>
+            <span className="eyebrow">Technited Minds</span>
             <h1>
               {studio.headline[0]}
               <br />
               {studio.headline[1]}
             </h1>
-            <p className="hero-sub">{studio.subline}</p>
             <button type="button" className="go" onClick={() => openInquiry("New project inquiry")}>
               Contact Studio
             </button>
@@ -154,7 +153,7 @@ export default function KeyboardPage() {
 
         <section>
           <div className="pin">
-            <span className="eyebrow">Studio Products &amp; Founder</span>
+            <span className="eyebrow">Projects &amp; Founder</span>
             <h2>{more.title}</h2>
             <ul id="list">
               {more.items.map((item, i) => (

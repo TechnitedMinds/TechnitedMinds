@@ -13,10 +13,10 @@ import {
   drawWaterBud,
 } from "../keys/canvases";
 import { DOORS, LAST_STOP, LEG, point } from "../keys/timeline";
+import { createMotherboardHardware } from "./hardware";
 import { createPcbTextures } from "./pcbTexture";
-import { CHIP_VERT, MIRROR } from "./shaders";
+import { HW_VERT, MIRROR } from "./shaders";
 
-/** Static high-DPI product screenshots loaded before the first frame. */
 const STILLS = ["calibre", "adrish", "adrish-split", "horby", "wificam"] as const;
 const FONT = '"Archivo Variable",sans-serif';
 
@@ -63,9 +63,12 @@ interface Options {
 const isModalOpen = () => document.body.classList.contains("modal-open");
 
 /**
- * Draws the slanted 3D Silicon Motherboard, central Technited Minds "T" Circuit Chip
- * (starting completely unlit/disabled -> assembling trace-by-trace -> igniting & remaining illuminated),
- * instanced 3D IC packages, and rising 3D product displays emerging directly out of the motherboard.
+ * Photorealistic matte-black 3D PCB Motherboard:
+ * - Pitch-black FR-4 fiberglass substrate with silkscreen markings, ENIG gold vias, parallel & meander traces
+ * - Multi-part 3D hardware (QFP ICs with silver gull-wing pins, metallic capacitors, VRM heatsink fins, 3D PCIe x16 slot)
+ * - Exact Technited Minds neon-blue "T" circuit inside the pitch-black silicon CPU die:
+ *   starts completely disabled/unlit -> progressively powers up -> ignites & remains illuminated
+ * - Hardware-authentic scroll motion: neon-blue data bus pulse fires into the PCIe x16 slot before each display deploys
  */
 export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   const $ = (id: string) => document.getElementById(id) as HTMLInputElement | null;
@@ -95,10 +98,10 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   const tall = SHAPE < 2;
   const GW = [76, 108, 128][SHAPE];
   const GH = tall ? 110 : 84;
-  const SW = tall ? 38 : 48;
-  const SH = 30;
+  const SW = tall ? 40 : 52;
+  const SH = 34;
   const Y0 = 17;
-  const LEAN = 0.15;
+  const LEAN = 0.14;
 
   const ren = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
   signal.addEventListener("abort", () => {
@@ -117,7 +120,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   cam.up.set(0, 0, 1);
   const sky = (sc.background = new T.Color(0));
 
-  /* Studio environment map for crisp metallic silicon & copper PCB sheen */
+  /* Dark high-contrast studio reflection rig — keeps matte-black PCB genuinely black while making metallic pins/gold pop! */
   {
     const r = new T.Scene();
     const b = (w: number, h: number, x: number, y: number, z: number, i: number, c = "#fff") => {
@@ -129,15 +132,16 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       m.lookAt(0, 0, 0);
       r.add(m);
     };
-    r.background = new T.Color("#1f232a").multiplyScalar(0.48);
-    b(9, 5, -5, 7, 7, 6.4, "#eef6ff");
-    b(1.4, 12, 11, 1, 5, 7.6, "#fff2e0");
-    b(12, 2, 0, -9, 5, 1.6, "#dce6f2");
+    r.background = new T.Color("#06080c");
+    b(7, 3.5, -7, 8, 9, 4.6, "#dbeeff");
+    b(1.2, 10, 12, 2, 6, 5.2, "#eef6ff");
+    b(8, 1.5, 0, -10, 6, 1.2, "#a8c8f0");
     sc.environment = new T.PMREMGenerator(ren).fromScene(r, 0.02).texture;
   }
 
-  const sun = new T.DirectionalLight("#f5f2eb", 2.4);
-  sun.position.set(-58, 64, 62);
+  /* Crisp raking rim light so 3D heatsink fins, capacitor caps, and IC gull-wing pins catch razor highlights */
+  const sun = new T.DirectionalLight("#e6f0ff", 1.55);
+  sun.position.set(-54, 58, 46);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.bias = -0.0012;
@@ -145,10 +149,20 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   Object.assign(sun.shadow.camera, { left: -66, right: 66, top: 60, bottom: -60, near: 10, far: 200 });
   sc.add(sun);
 
-  /* ---------- procedural PCB maps & central T-chip socket ---------- */
-  const { pcbMap, helloMap, isReservedCell } = createPcbTextures(GW, GH, Y0);
+  /* ---------- procedural matte-black PCB maps & multi-part 3D hardware ---------- */
+  const { pcbMap, detailMap, helloMap, dieCX, dieCY, dieHalf, isReservedCell } = createPcbTextures(GW, GH, Y0);
+  const { qfpGeo, capGeo, smdGeo, staticGroup } = createMotherboardHardware(
+    GW,
+    GH,
+    Y0,
+    dieCX,
+    dieCY,
+    dieHalf,
+    isReservedCell,
+  );
+  sc.add(staticGroup);
 
-  /* ---------- CPU height-field ripple pool (drives electrical ripples + chip bobbing) ---------- */
+  /* ---------- CPU electrical signal field (drives live trace pulses without wobbling rigid PCB) ---------- */
   const PX = GW;
   const PY = GH;
   const h0 = new Float32Array(PX * PY);
@@ -174,7 +188,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       for (let i = a; i <= b; i++) {
         const g = Math.exp(-((i - cx) ** 2 + (j - cy) ** 2) / (R * R));
         ha[j * PX + i] = clamp(ha[j * PX + i] + f * g, -2.0, 2.0);
-        lit[j * PX + i] = Math.min(1.6, lit[j * PX + i] + l * g);
+        lit[j * PX + i] = Math.min(1.8, lit[j * PX + i] + l * g);
       }
     still = 0;
   };
@@ -188,7 +202,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     let m = 0;
     for (let k = 0, n = PX * PY; k < n; k++) {
       const v = ha[k];
-      const l = (lit[k] *= 0.945);
+      const l = (lit[k] *= 0.935);
       sd[k * 4] = half(v);
       sd[k * 4 + 1] = half(l);
       const a = v < 0 ? -v : v;
@@ -197,14 +211,6 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     }
     still = m < 0.004 ? still + 1 : 0;
     sim.needsUpdate = true;
-  };
-  const level = (x: number) => {
-    let s = 0;
-    const bx = Math.round(clamp(x + GW / 2, 1, PX - 2));
-    const by = Math.round(clamp(Y0 - 1.5 + GH / 2, 1, PY - 2));
-    for (let j = -1; j <= 1; j++)
-      for (let i = -1; i <= 1; i++) s += ha[(by + j) * PX + (bx + i)];
-    return s / 9;
   };
 
   /* ---------- reflection sampler ---------- */
@@ -236,17 +242,18 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   const U = {
     uSim: { value: sim },
     uPcb: { value: pcbMap },
+    uDetail: { value: detailMap },
     uHello: { value: helloMap },
     uCircuit: { value: calm ? 1.0 : 0.0 },
     uComplete: { value: calm ? 1.0 : 0.0 },
     uSurge: { value: 0.0 },
+    uBusPulse: { value: 0.0 },
     uHelloMix: { value: 0.0 },
     uScr: { value: 0 },
     uLock: { value: 0 },
     uT: { value: 0 },
-    uIdle: { value: 1 },
     uDip: { value: 0 },
-    uGlow: { value: new T.Vector3(0.22, 0.76, 0.98) },
+    uGlow: { value: new T.Vector3(0.06, 0.56, 1.0) },
     uG: { value: new T.Vector2(GW, GH) },
     uS: { value: new T.Vector2(SW, SH) },
     uR1: { value: R1 },
@@ -256,18 +263,18 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     uDu: { value: new T.Vector3(0, Math.sin(LEAN), Math.cos(LEAN)) },
     uDn: { value: new T.Vector3(0, -Math.cos(LEAN), Math.sin(LEAN)) },
     uLum: { value: 0 },
-    uBg: { value: new T.Vector3() },
+    uBg: { value: new T.Vector3(0.0012, 0.0015, 0.0022) },
     uY0: { value: Y0 },
     uFar: { value: 0 },
   };
 
-  /* ---------- LAYER A: 3D SLANTED MOTHERBOARD SUBSTRATE WITH CIRCUIT COMPLETION SHADER ---------- */
+  /* ---------- LAYER A: DEEP PITCH-BLACK MATTE PCB SUBSTRATE + NEON-BLUE "T" SILICON DIE ---------- */
   const boardGeo = new T.PlaneGeometry(GW, GH, 1, 1);
   const boardMat = new T.MeshStandardMaterial({
     color: "#ffffff",
-    roughness: 0.42,
-    metalness: 0.15,
-    envMapIntensity: 0.9,
+    roughness: 0.52,
+    metalness: 0.14,
+    envMapIntensity: 0.65,
   });
 
   boardMat.onBeforeCompile = (s) => {
@@ -281,90 +288,116 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform sampler2D uPcb,uHello;uniform float uCircuit,uComplete,uSurge,uHelloMix,uT,uDip,uLock;varying vec3 vWorldP;varying vec2 vPcbUv;\n" +
+        "#include <common>\nuniform sampler2D uPcb,uDetail,uHello;uniform float uCircuit,uComplete,uSurge,uBusPulse,uHelloMix,uT,uDip,uLock;varying vec3 vWorldP;varying vec2 vPcbUv;\n" +
           MIRROR,
       )
       .replace(
         "#include <color_fragment>",
         `vec4 pcb=texture2D(uPcb,vPcbUv);
- float trace=pcb.r;
- float order=pcb.g;
- float region=pcb.b;
- // Subtle matte-obsidian PCB fiber weave & solder mask base
- vec2 cellG=fract(vWorldP.xy*.5);
- float gridLine=smoothstep(.96,1.,max(cellG.x,cellG.y))*.06;
- vec3 maskCol=vec3(.018,.021,.026)+vec3(.008,.010,.013)*gridLine;
- // Unpowered copper trace material (clearly visible dark metallic copper when disabled!)
- vec3 copperUnlit=mix(vec3(.075,.085,.098),vec3(.11,.13,.15),step(.4,region));
- diffuseColor.rgb=mix(maskCol,copperUnlit,trace*.9);`,
+ vec4 det=texture2D(uDetail,vPcbUv);
+ float tr=pcb.r;
+ float silk=det.r;
+ float gold=det.g;
+ float weave=det.b;
+
+ // True deep pitch-black FR-4 matte solder mask & even darker glossy silicon die inside CPU socket
+ float inDie=step(abs(vWorldP.x-2.0),15.9)*step(abs(vWorldP.y+4.5),15.9);
+ vec3 fr4Black=vec3(.0045,.0052,.0065)+vec3(.003,.0035,.0042)*weave;
+ vec3 siliconDie=vec3(.0018,.0024,.0038);
+ vec3 base=mix(fr4Black,siliconDie,inDie);
+
+ // Unpowered metallic copper trace (subtle dark etched metal before power turns on)
+ vec3 unlitTrace=mix(vec3(.026,.032,.042),vec3(.018,.024,.036),inDie);
+ base=mix(base,unlitTrace,tr*.85);
+
+ // Authentic ENIG gold-plated pads, via rings & mounting-hole ground rings
+ vec3 enigGold=vec3(.68,.50,.18);
+ base=mix(base,enigGold,gold*.92);
+
+ // Crisp real PCB white/silver silkscreen markings (U1, C14, R22, PCIe_X16)
+ vec3 silkCol=vec3(.42,.44,.48);
+ base=mix(base,silkCol,silk*.72*(1.-inDie));
+ diffuseColor.rgb=base;`,
       )
       .replace(
         "#include <roughnessmap_fragment>",
         `float trR=texture2D(uPcb,vPcbUv).r;
- float roughnessFactor=mix(.54,.24,trR);`,
+ float gldR=texture2D(uDetail,vPcbUv).g;
+ float inDieR=step(abs(vWorldP.x-2.0),15.9)*step(abs(vWorldP.y+4.5),15.9);
+ float roughnessFactor=mix(mix(.62,.20,inDieR),.24,max(trR,gldR));`,
       )
       .replace(
         "#include <metalnessmap_fragment>",
         `float trM=texture2D(uPcb,vPcbUv).r;
- float metalnessFactor=mix(.08,.78,trM);`,
+ float gldM=texture2D(uDetail,vPcbUv).g;
+ float metalnessFactor=mix(.06,.86,max(trM*.7,gldM));`,
       )
       .replace(
         "#include <emissivemap_fragment>",
         `vec4 pcbE=texture2D(uPcb,vPcbUv);
- float tr=pcbE.r;
+ float trE=pcbE.r;
  float ord=pcbE.g;
  float reg=pcbE.b;
  float isT=smoothstep(.75,.95,reg);
- float isSocket=smoothstep(.35,.6,reg)*(1.-isT);
+ float isBus=smoothstep(.35,.65,reg)*(1.-isT);
  vec4 wSim=texture2D(uSim,vPcbUv);
  float L=1.-smoothstep(uLock-2.5,uLock,length(vWorldP.xy-vec2(0.,uY0)));L*=step(.01,uLock);
 
- // Progressive circuit activation (0 = completely disabled/non-glowing, sweeps past ord -> ignites!)
- float litOn=smoothstep(ord-.025,ord+.025,uCircuit)*step(.005,uCircuit);
- // Bright leading charge spark traveling right at the tip of the forming circuit
- float headSpark=exp(-abs(uCircuit-ord)*30.)*step(.01,uCircuit)*(1.-uComplete*.85);
- // Continuous living data packets flowing cleanly along completed traces
- float packet=pow(max(0.,sin((ord*18.-uT*2.8)*3.14159)),8.)*uComplete;
+ // Starts 100% disabled/non-glowing at uCircuit = 0 -> progressively completes trace-by-trace!
+ float litOn=smoothstep(ord-.022,ord+.022,uCircuit)*step(.005,uCircuit);
+ float headSpark=exp(-abs(uCircuit-ord)*34.)*step(.01,uCircuit)*(1.-uComplete*.85);
+ float packet=pow(max(0.,sin((ord*20.-uT*3.1)*3.14159)),10.)*uComplete;
 
- // Electric cyan-ice for central T-logo circuit; calm eye-friendly section glow for outer motherboard
- vec3 tCyan=vec3(.18,.78,1.0);
- vec3 outerCol=mix(vec3(.16,.68,.92),uGlow,.65);
- vec3 traceCol=mix(outerCol,tCyan,isT);
+ // Authentic Technited Minds Logo NEON BLUE color science (deep royal neon blue -> vivid electric cyan -> crisp core!)
+ vec3 neonDeep=vec3(.00,.24,1.0);
+ vec3 neonElectric=vec3(.02,.56,1.0);
+ vec3 neonCore=vec3(.38,.86,1.0);
+ vec3 tColor=mix(neonDeep,neonElectric,smoothstep(.15,.72,trE));
+ tColor=mix(tColor,neonCore,smoothstep(.82,.99,trE)*uComplete);
 
- // Outer traces stay calm & subtle once complete; central T-Logo glows richly & stays illuminated!
- float baseGlow=mix(.18,.58,isSocket);
- baseGlow=mix(baseGlow,1.55,isT);
- float surgeBoost=uSurge*exp(-abs(length(vWorldP.xy-vec2(1.5,-4.5))-uSurge*48.)*.18)*1.4;
- float tSteady=(baseGlow*(.65+.35*uComplete)+packet*mix(.28,.65,isT)+headSpark*2.2+surgeBoost)*litOn;
+ // Outer motherboard traces carry subtle neon-blue / section-tinted energy; central T glows like logo.png!
+ vec3 outerColor=mix(neonElectric,uGlow,.55);
+ vec3 traceCol=mix(outerColor,tColor,isT);
 
- // Crossfade T-logo down smoothly when showing Contact HELLO matrix
- float tFade=mix(1.,1.-isT*.88,uHelloMix);
- totalEmissiveRadiance+=traceCol*tr*tSteady*tFade;
+ // Radial completion surge expanding out from the central T chip once the entire circuit closes
+ float distDie=length(vWorldP.xy-vec2(2.0,-4.5));
+ float surgeRing=uSurge*exp(-abs(distDie-uSurge*46.)*.22)*1.9;
 
- // Subtle glowing halo under the completed T-Logo right on the silicon die
- float tHalo=isT*tr*uComplete*(1.-uHelloMix)*.35;
- totalEmissiveRadiance+=vec3(.32,.86,1.0)*tHalo;
+ // Scroll-triggered high-speed data-bus pulse racing from central T chip -> PCIe x16 connector!
+ float busProgress=clamp((vWorldP.y-( -4.5 + 16.0 ))/(uY0-(-4.5+16.0)),0.,1.);
+ float busWave=isBus*exp(-abs(busProgress-uBusPulse)*11.)*step(.01,uBusPulse)*(1.-step(.99,uBusPulse))*2.6;
 
- // Rippling electrical energy waves from pointer/scroll/screen emergence
- float rippleLit=(abs(wSim.r)*(1.-L)*1.3+wSim.g*1.8)*tr*litOn;
- totalEmissiveRadiance+=(uGlow*.9+vec3(.25))*rippleLit;
+ float baseLum=mix(.14,.42,isBus);
+ baseLum=mix(baseLum,1.75,isT);
+ float steady=(baseLum*(.55+.45*uComplete)+packet*mix(.25,.70,isT)+headSpark*2.4+surgeRing+busWave)*litOn;
 
- // Glowing PCIe display slot bar right where every 3D project screen emerges
- float slotLine=exp(-pow((vWorldP.y-uY0)/1.1,2.))*smoothstep(uDs.x*.5+2.5,uDs.x*.5-.5,abs(vWorldP.x))*uDip;
- totalEmissiveRadiance+=(uGlow*1.6+vec3(.3))*slotLine*.9;
+ float tFade=mix(1.,1.-isT*.90,uHelloMix);
+ totalEmissiveRadiance+=traceCol*trE*steady*tFade;
 
- // Contact stop: glowing circuit-etched HELLO right on the slanted motherboard
+ // Smooth soft neon-blue glow under the completed T on pitch-black silicon (zero hard circular boundary!)
+ float dieRadial=exp(-distDie*.15)*smoothstep(15.5,3.5,distDie)*uComplete*(1.-uHelloMix);
+ totalEmissiveRadiance+=neonDeep*dieRadial*.24;
+
+ // Crisp electric signal ripples strictly along energized copper traces (rigid PCB, no water wobble)
+ float traceRipple=(abs(wSim.r)*(1.-L)*1.4+wSim.g*2.1)*trE*litOn;
+ totalEmissiveRadiance+=(mix(neonElectric,uGlow,.5)+vec3(.2))*traceRipple;
+
+ // Glowing PCIe x16 gold-pin slot line lighting up right as each display deploys out of the connector!
+ float slotGlow=exp(-pow((vWorldP.y-uY0)/.9,2.))*smoothstep(uDs.x*.5+1.8,uDs.x*.5-.8,abs(vWorldP.x))*uDip;
+ totalEmissiveRadiance+=(mix(neonElectric,uGlow,.6)*1.5+vec3(.25))*slotGlow;
+
+ // Contact stop: clean circuit-etched HELLO across the slanted board
  if(uHelloMix>.01){
-   vec2 hUv=(vWorldP.xy-vec2(0.,-6.))/vec2(58.,42.)+.5;
+   vec2 hUv=(vWorldP.xy-vec2(0.,-5.5))/vec2(56.,40.)+.5;
    if(hUv.x>0.&&hUv.x<1.&&hUv.y>0.&&hUv.y<1.){
      float hm=texture2D(uHello,hUv).r;
-     totalEmissiveRadiance+=mix(vec3(.88,.72,.44),vec3(.96,.93,.88),.45)*hm*uHelloMix*1.45;
+     totalEmissiveRadiance+=mix(neonElectric,vec3(.92,.96,1.),.55)*hm*uHelloMix*1.65;
    }
  }
 
- // Real-time reflections & area light cast by rising 3D product screens onto the motherboard!
+ // Real-time display reflections across the dark glossy silicon die & matte-black PCB
  if(uLum>.002){
-   vec3 N=normalize(vec3(-grad(vPcbUv)*.25*(1.-L),1.));
+   vec3 N=vec3(0.,0.,1.);
    vec3 V=normalize(cameraPosition-vWorldP);
    float f=uY0-vWorldP.y;
    vec3 C=vec3(clamp(vWorldP.x,-uDs.x*.4,uDs.x*.4),uY0,uDz+uDs.y*.6)-vWorldP;
@@ -372,9 +405,9 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
    vec3 area=texture2D(uR2,clamp(vec2(vWorldP.x/uDs.x+.5,.4),.1,.9)).rgb*uLum;
    float face=max(dot(N,C/dd),0.);
    float areaLit=face*smoothstep(-.8,1.8,f)*uDs.x*uDs.y/(dd*dd*2.1+85.);
-   totalEmissiveRadiance+=area*areaLit*(.16+tr*.35);
+   totalEmissiveRadiance+=area*areaLit*(.10+trE*.28);
    float F=.08+.92*pow(1.-max(dot(N,V),0.),3.0);
-   totalEmissiveRadiance+=mirror(vWorldP,N,V,.85)*F*mix(.55,1.2,tr);
+   totalEmissiveRadiance+=mirror(vWorldP,N,V,.82)*F*mix(.38,.95,trE);
  }`,
       )
       .replace("#include <dithering_fragment>", "gl_FragColor.rgb=mix(gl_FragColor.rgb,uBg,haze(vWorldP.xy));");
@@ -384,164 +417,39 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   board.receiveShadow = true;
   sc.add(board);
 
-  /* ---------- LAYER B: RAISED 3D CENTRAL SILICON DIE BEZEL & MOUNTING HARDWARE ---------- */
-  // Subtle chamfered metallic processor socket frame around the central T-Logo chip (at 1.5, -4.5)
-  const dieGroup = new T.Group();
-  dieGroup.position.set(1.5, -4.5, 0);
-  const frameMat = new T.MeshStandardMaterial({
-    color: "#1a1e26",
-    metalness: 0.85,
-    roughness: 0.28,
-    envMapIntensity: 1.2,
-  });
-  const screwMat = new T.MeshStandardMaterial({
-    color: "#c8a974",
-    metalness: 0.9,
-    roughness: 0.25,
-    envMapIntensity: 1.3,
-  });
-  const frameHalf = 16.9;
-  const barThick = 0.72;
-  const barH = 0.48;
-  const makeBar = (w: number, h: number, x: number, y: number) => {
-    const m = new T.Mesh(new T.BoxGeometry(w, h, barH), frameMat);
-    m.position.set(x, y, barH * 0.5);
-    m.castShadow = m.receiveShadow = true;
-    dieGroup.add(m);
-  };
-  makeBar(frameHalf * 2 + barThick, barThick, 0, frameHalf);
-  makeBar(frameHalf * 2 + barThick, barThick, 0, -frameHalf);
-  makeBar(barThick, frameHalf * 2 - barThick, -frameHalf, 0);
-  makeBar(barThick, frameHalf * 2 - barThick, frameHalf, 0);
-
-  // 4 brushed gold-brass corner mounting hex posts on the CPU socket
-  const postGeo = new T.CylinderGeometry(0.65, 0.72, 0.75, 6);
-  postGeo.rotateX(Math.PI / 2);
-  [
-    [-frameHalf, frameHalf],
-    [frameHalf, frameHalf],
-    [-frameHalf, -frameHalf],
-    [frameHalf, -frameHalf],
-  ].forEach(([cx, cy]) => {
-    const post = new T.Mesh(postGeo, screwMat);
-    post.position.set(cx, cy, 0.38);
-    post.castShadow = true;
-    dieGroup.add(post);
-  });
-  sc.add(dieGroup);
-
-  /* ---------- LAYER C: INSTANCED 3D MOTHERBOARD IC PACKAGES, CAPACITORS & SMD MODULES ---------- */
-  function buildChipInstances() {
-    // Crisp beveled rectangular IC package geometry
-    const box = new T.BoxGeometry(1, 1, 1);
-    box.translate(0, 0, 0.5); // sits flush on z = 0 motherboard surface
-    const basePos = box.attributes.position;
-    const topArr = new Float32Array(basePos.count);
-    for (let i = 0; i < basePos.count; i++) topArr[i] = basePos.getZ(i) > 0.6 ? 1 : 0;
-
-    // Deterministic placement of ~1,600 realistic 3D motherboard hardware components
-    let seed = 1337;
-    const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const cells: number[] = [];
-    const scales: number[] = [];
-    const rnds: number[] = [];
-    const perms: number[] = [];
-
-    const step = 2.15;
-    for (let y = -GH / 2 + 2; y < GH / 2 - 2; y += step) {
-      for (let x = -GW / 2 + 2; x < GW / 2 - 2; x += step) {
-        if (isReservedCell(x, y)) continue;
-        // Leave organic trace-routing corridors across the PCB so the copper traces shine through!
-        const roll = R();
-        if (roll < 0.32) continue;
-
-        const jx = x + (R() - 0.5) * 0.45;
-        const jy = y + (R() - 0.5) * 0.45;
-        if (isReservedCell(jx, jy)) continue;
-
-        let sx = 0.72;
-        let sy = 0.72;
-        let sz = 0.45;
-        if (roll > 0.92) {
-          // Square QFN micro-IC processor chip
-          sx = 1.65 + R() * 0.65;
-          sy = sx;
-          sz = 0.62 + R() * 0.28;
-        } else if (roll > 0.76) {
-          // Rectangular RAM / VRM module
-          const horiz = R() > 0.5;
-          sx = horiz ? 1.55 + R() * 0.55 : 0.75;
-          sy = horiz ? 0.75 : 1.55 + R() * 0.55;
-          sz = 0.52 + R() * 0.35;
-        } else if (roll > 0.56) {
-          // Tall solid-state capacitor / inductor block
-          sx = 0.85;
-          sy = 0.85;
-          sz = 0.95 + R() * 0.45;
-        } else {
-          // Tiny SMD resistor / diode
-          sx = 0.55;
-          sy = 0.38;
-          sz = 0.28 + R() * 0.14;
-        }
-
-        cells.push(jx, jy);
-        scales.push(sx, sy, sz);
-        rnds.push(R(), R(), R(), R());
-        perms.push(
-          jx * 1.18 + (R() - 0.5) * 14,
-          jy * 1.12 + (R() - 0.5) * 8 - 4,
-          2.5 + R() ** 1.6 * 22 + (R() < 0.08 ? R() * 12 : 0),
-        );
-      }
-    }
-
-    const count = cells.length / 2;
-    const g = new T.InstancedBufferGeometry();
-    g.index = box.index;
-    g.setAttribute("position", box.attributes.position);
-    g.setAttribute("normal", box.attributes.normal);
-    g.setAttribute("aTop", new T.Float32BufferAttribute(topArr, 1));
-    g.setAttribute("aCell", new T.InstancedBufferAttribute(new Float32Array(cells), 2));
-    g.setAttribute("aScale", new T.InstancedBufferAttribute(new Float32Array(scales), 3));
-    g.setAttribute("aRnd", new T.InstancedBufferAttribute(new Float32Array(rnds), 4));
-    g.setAttribute("aPerm", new T.InstancedBufferAttribute(new Float32Array(perms), 3));
-    g.instanceCount = count;
-    return g;
-  }
-
-  const chipGeo = buildChipInstances();
-  const chipMat = new T.MeshStandardMaterial({
+  /* ---------- LAYER B: SHARED MULTI-PART HARDWARE SHADER (Dark Epoxy Body + Brushed Silver Metal Pins/Caps!) ---------- */
+  const hwMat = new T.MeshStandardMaterial({
     color: "#ffffff",
-    roughness: 0.45,
-    metalness: 0.32,
-    envMapIntensity: 0.85,
+    roughness: 0.44,
+    metalness: 0.25,
+    envMapIntensity: 0.9,
   });
-  chipMat.onBeforeCompile = (s) => {
+  hwMat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\n" + CHIP_VERT)
-      .replace("#include <beginnormal_vertex>", "chip();vec3 objectNormal=kN;")
+      .replace("#include <common>", "#include <common>\n" + HW_VERT)
+      .replace("#include <beginnormal_vertex>", "hw();vec3 objectNormal=kN;")
       .replace("#include <begin_vertex>", "vec3 transformed=kP;");
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying vec3 vP,vN;varying vec2 vCell;varying float vTop,vLz,vGlow,vJit,vAir,vWave,vLk,vOn;\n" +
-          MIRROR,
+        "#include <common>\nvarying vec3 vP,vN;varying vec2 vCell;varying float vPart,vLz,vGlow,vJit,vAir,vOn;\n" + MIRROR,
       )
       .replace(
         "#include <color_fragment>",
-        `// Dark matte silicon package with subtle metallic cap tone variation
- vec3 silicon=vec3(.036,.040,.048)*(.82+vJit*.45);
- vec3 metalCap=vec3(.09,.095,.105);
- diffuseColor.rgb=mix(silicon,metalCap,step(.78,vJit)*vTop);`,
+        `// Part 0: deep matte-black epoxy IC/capacitor body; Part 1: brushed silver-tin gull-wing pins & aluminum caps!
+ vec3 epoxy=vec3(.018,.020,.025)*(.84+vJit*.36);
+ vec3 silverPin=vec3(.56,.60,.66);
+ diffuseColor.rgb=mix(epoxy,silverPin,step(.5,vPart));`,
       )
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor=mix(.56,.22,step(.5,vPart));")
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor=mix(.08,.92,step(.5,vPart));")
       .replace(
         "#include <emissivemap_fragment>",
         `vec3 N=normalize(vN),V=normalize(cameraPosition-vP);
- // Subtle under-chip solder-pin edge glow only when energized by circuit wave or pointer ripple
- float edgeBase=smoothstep(.45,.02,vLz)*(1.-vAir);
- totalEmissiveRadiance+=uGlow*(edgeBase*(min(vWave,1.2)*1.25+vGlow*1.6+.04*vOn));
+ // Subtle under-chip solder glow only when active electrical pulse passes beneath
+ float edgeBase=smoothstep(.30,.02,vLz)*(1.-vAir);
+ totalEmissiveRadiance+=uGlow*(edgeBase*(vGlow*1.35+.025*vOn));
  if(uLum>.002){
    float f=uY0-vP.y;
    vec3 C=vec3(clamp(vP.x,-uDs.x*.4,uDs.x*.4),uY0,uDz+uDs.y*.6)-vP;
@@ -549,29 +457,31 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
    vec3 area=texture2D(uR2,clamp(vec2(vP.x/uDs.x+.5,.4),.1,.9)).rgb*uLum;
    float face=max(dot(N,C/dd),0.);
    float lit=face*smoothstep(-.6,1.5,f+vAir*2.)*uDs.x*uDs.y/(dd*dd*2.2+90.);
-   totalEmissiveRadiance+=area*lit*.22;
+   totalEmissiveRadiance+=area*lit*.18;
    float F=.12+.88*pow(1.-max(dot(N,V),0.),3.0);
-   totalEmissiveRadiance+=mirror(vP,N,V,.95)*F*.85*vTop;
+   totalEmissiveRadiance+=mirror(vP,N,V,.9)*F*.55*step(.5,vPart);
  }`,
       )
       .replace("#include <dithering_fragment>", "gl_FragColor.rgb=mix(gl_FragColor.rgb,uBg,haze(vCell)*(1.-vAir));");
   };
 
-  const chipDepth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
-  chipDepth.onBeforeCompile = (s) => {
+  const hwDepth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
+  hwDepth.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\n" + CHIP_VERT)
-      .replace("#include <begin_vertex>", "chip();vec3 transformed=kP;");
+      .replace("#include <common>", "#include <common>\n" + HW_VERT)
+      .replace("#include <begin_vertex>", "hw();vec3 transformed=kP;");
   };
 
-  const chips = new T.Mesh(chipGeo, chipMat);
-  chips.frustumCulled = false;
-  chips.castShadow = chips.receiveShadow = true;
-  chips.customDepthMaterial = chipDepth;
-  sc.add(chips);
+  [qfpGeo, capGeo, smdGeo].forEach((geo) => {
+    const mesh = new T.Mesh(geo, hwMat);
+    mesh.frustumCulled = false;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.customDepthMaterial = hwDepth;
+    sc.add(mesh);
+  });
 
-  /* Power core glow beneath levitating chips during Adrish -> CardVault portal transition */
+  /* Subtle neon-blue power-plane glow beneath elevated CAD hardware during Adrish -> CardVault transition */
   const door = new T.Mesh(
     new T.PlaneGeometry(SW, SH),
     new T.ShaderMaterial({
@@ -581,17 +491,17 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       blending: T.AdditiveBlending,
       vertexShader: "varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
       fragmentShader:
-        "varying vec2 v;uniform float a;uniform vec3 c;void main(){vec2 p=(v-vec2(.5,.56))*vec2(1.3,1.);float d=length(p);vec3 k=mix(c*1.4+vec3(.55,.75,1.),c*1.0,smoothstep(.02,.28,d));k=mix(k,vec3(0.),smoothstep(.16,.62,d));gl_FragColor=vec4(k*smoothstep(0.,.3,a),1.);}",
+        "varying vec2 v;uniform float a;uniform vec3 c;void main(){vec2 p=(v-vec2(.5,.56))*vec2(1.3,1.);float d=length(p);vec3 k=mix(c*1.4+vec3(.3,.75,1.),c*1.0,smoothstep(.02,.28,d));k=mix(k,vec3(0.),smoothstep(.16,.62,d));gl_FragColor=vec4(k*smoothstep(0.,.3,a),1.);}",
     }),
   );
   door.position.z = 0.08;
   sc.add(door);
 
-  const lamp = new T.PointLight("#7dd3fc", 0, 90, 1.5);
+  const lamp = new T.PointLight("#22a8ff", 0, 90, 1.5);
   lamp.position.set(0, 0, 4);
   sc.add(lamp);
 
-  /* Adrish Stealth Glass shield hovering above the motherboard */
+  /* Adrish Stealth Glass shield hovering above the matte-black motherboard */
   const glass = new T.Mesh(
     new T.PlaneGeometry(GW, GH),
     new T.ShaderMaterial({
@@ -612,7 +522,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   glass.renderOrder = 2;
   sc.add(glass);
 
-  /* ---------- LAYER D: STANDING 3D PRODUCT SCREENS EMERGING FROM THE MOTHERBOARD SLOT ---------- */
+  /* ---------- LAYER C: STANDING 3D PRODUCT SCREENS DEPLOYING OUT OF THE PHYSICAL PCIe x16 SLOT ---------- */
   const rrect = (w: number, h: number, r: number) => {
     const s = new T.Shape();
     const x = -w / 2;
@@ -629,9 +539,9 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     return s;
   };
   const metal = new T.MeshStandardMaterial({
-    color: "#1a1c21",
-    metalness: 0.84,
-    roughness: 0.32,
+    color: "#14161b",
+    metalness: 0.86,
+    roughness: 0.3,
     envMapIntensity: 1.1,
   });
   const slab = (
@@ -697,7 +607,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   };
 
   /* Flagship screens */
-  const CALIBRE = imageScreen("calibre", 45, [1440, 900], [90, 195, 165], 1.85);
+  const CALIBRE = imageScreen("calibre", 45, [1440, 900], [90, 195, 165], 1.8);
 
   const adrishWorkTex = stillTex("adrish");
   const adrishSplitTex = stillTex("adrish-split");
@@ -707,7 +617,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     [1600, 960],
     () => (adrishShowingSplit ? pics["adrish-split"] : pics["adrish"]),
     [65, 195, 130],
-    1.95,
+    1.9,
     tall ? [0.03, 0, 0.94, 1] : FULL,
   );
   ADRISH.mesh = slab(ADRISH.g, ADRISH.W, ADRISH.H, 1, adrishWorkTex, ADRISH.crop);
@@ -716,39 +626,39 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   const vaultCtx = vaultCv.getContext("2d")!;
   drawCardVault(vaultCtx, 1120, 780, 0);
   const vaultTex = tx(vaultCv);
-  const VAULT = makeScreen(41, [1120, 780], () => vaultCv, [185, 165, 225], 1.75);
+  const VAULT = makeScreen(41, [1120, 780], () => vaultCv, [185, 165, 225], 1.7);
   VAULT.mesh = slab(VAULT.g, VAULT.W, VAULT.H, 1.1, vaultTex);
 
   const audioCv = cv(960, 600);
   const audioCtx = audioCv.getContext("2d")!;
   drawAudioAmigos(audioCtx, 960, 600, 0);
   const audioTex = tx(audioCv);
-  const AUDIO = makeScreen(43, [960, 600], () => audioCv, [220, 190, 145], 1.7);
+  const AUDIO = makeScreen(43, [960, 600], () => audioCv, [220, 190, 145], 1.65);
   AUDIO.mesh = slab(AUDIO.g, AUDIO.W, AUDIO.H, 1, audioTex);
 
   /* More work bespoke screens */
-  const HORBY = imageScreen("horby", 42, [1440, 810], [110, 200, 185], 1.6);
+  const HORBY = imageScreen("horby", 42, [1440, 810], [110, 200, 185], 1.55);
 
   const promptCv = cv(1120, 700);
   drawPromptOptimizer(promptCv.getContext("2d")!, 1120, 700);
-  const PROMPT = makeScreen(41, [1120, 700], () => promptCv, [220, 190, 145], 1.55);
+  const PROMPT = makeScreen(41, [1120, 700], () => promptCv, [220, 190, 145], 1.5);
   PROMPT.mesh = slab(PROMPT.g, PROMPT.W, PROMPT.H, 1, tx(promptCv));
 
-  const WIFICAM = imageScreen("wificam", 38, [1080, 900], [180, 185, 195], 1.55);
+  const WIFICAM = imageScreen("wificam", 38, [1080, 900], [180, 185, 195], 1.5);
 
   const waterCv = cv(1120, 700);
   drawWaterBud(waterCv.getContext("2d")!, 1120, 700);
-  const WATERBUD = makeScreen(41, [1120, 700], () => waterCv, [94, 220, 200], 1.65);
+  const WATERBUD = makeScreen(41, [1120, 700], () => waterCv, [94, 220, 200], 1.6);
   WATERBUD.mesh = slab(WATERBUD.g, WATERBUD.W, WATERBUD.H, 1, tx(waterCv));
 
   const hasdeoCv = cv(1120, 700);
   drawHasdeo(hasdeoCv.getContext("2d")!, 1120, 700);
-  const HASDEO = makeScreen(41, [1120, 700], () => hasdeoCv, [180, 210, 150], 1.55);
+  const HASDEO = makeScreen(41, [1120, 700], () => hasdeoCv, [180, 210, 150], 1.5);
   HASDEO.mesh = slab(HASDEO.g, HASDEO.W, HASDEO.H, 1, tx(hasdeoCv));
 
   const founderCv = cv(1120, 700);
   drawFounderDossier(founderCv.getContext("2d")!, 1120, 700);
-  const FOUNDER = makeScreen(42, [1120, 700], () => founderCv, [228, 197, 150], 1.65);
+  const FOUNDER = makeScreen(42, [1120, 700], () => founderCv, [228, 197, 150], 1.6);
   FOUNDER.mesh = slab(FOUNDER.g, FOUNDER.W, FOUNDER.H, 1, tx(founderCv));
 
   const soak = (s: Screen) => {
@@ -765,7 +675,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     R1.needsUpdate = R2.needsUpdate = true;
   };
 
-  /* Atmospheric halo behind standing screen */
+  /* Soft atmospheric halo behind standing screen */
   const halo = new T.Mesh(
     new T.PlaneGeometry(150, 90),
     new T.ShaderMaterial({
@@ -776,17 +686,17 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       vertexShader:
         "varying vec2 v;void main(){v=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
       fragmentShader:
-        "varying vec2 v;uniform sampler2D uR2;uniform float l;uniform vec2 d;void main(){vec2 q=max(abs(v)-d*.42,0.);float f=exp(-length(q)*.10)*smoothstep(1.,.5,length(v/vec2(75.,45.)));vec2 b=clamp(v/d*.55+.5,.22,.78);vec3 c=vec3(0.);for(int i=0;i<10;i++){float a=float(i)*2.39996,q=sqrt((float(i)+.5)/10.)*.46;c+=texture2D(uR2,clamp(b+vec2(cos(a),sin(a))*q,.04,.96)).rgb;}gl_FragColor=vec4(c/10.*f*l*.38,1.);}",
+        "varying vec2 v;uniform sampler2D uR2;uniform float l;uniform vec2 d;void main(){vec2 q=max(abs(v)-d*.42,0.);float f=exp(-length(q)*.10)*smoothstep(1.,.5,length(v/vec2(75.,45.)));vec2 b=clamp(v/d*.55+.5,.22,.78);vec3 c=vec3(0.);for(int i=0;i<10;i++){float a=float(i)*2.39996,q=sqrt((float(i)+.5)/10.)*.46;c+=texture2D(uR2,clamp(b+vec2(cos(a),sin(a))*q,.04,.96)).rgb;}gl_FragColor=vec4(c/10.*f*l*.35,1.);}",
     }),
   );
   halo.rotation.x = Math.PI / 2 - LEAN;
   sc.add(halo);
 
-  /* ---------- post-processing lens ---------- */
+  /* ---------- post-processing lens (calibrated for rich neon-blue logo bloom on pitch-black PCB) ---------- */
   const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 2 });
   const comp = new EffectComposer(ren, rt);
   comp.addPass(new RenderPass(sc, cam));
-  const bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.34, 0.72, 0.76);
+  const bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.48, 0.78, 0.65);
   comp.addPass(bloom);
   const lens = new ShaderPass({
     uniforms: {
@@ -801,14 +711,14 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     vertexShader: "varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}",
     fragmentShader: `varying vec2 v;uniform sampler2D tDiffuse;uniform vec2 r,gp;uniform float f,lo,t,ga;
  float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}
- vec3 tm(vec3 c){float p=max(c.r,max(c.g,c.b));const float s=.80;if(p<s)return c;float n=1.-(1.-s)*(1.-s)/(p+1.-2.*s);c*=n/p;return mix(c,vec3(n),1.-1./(.15*(p-n)+1.));}
- void main(){float b=f*mix(smoothstep(.20,.72,abs(v.y-.5)),.72*smoothstep(.24,-.06,v.y),lo);vec3 c=vec3(0.);if(b>.003){float w=0.;for(int i=0;i<10;i++){float a=float(i)*2.39996,q=sqrt((float(i)+.5)/10.);vec2 o=vec2(cos(a),sin(a))*q*b*vec2(r.y/r.x,1.)*.012;vec3 s=texture2D(tDiffuse,v+o).rgb;float k=1.+dot(s,vec3(.5));c+=s*k;w+=k;}c/=w;}else c=texture2D(tDiffuse,v).rgb;
- if(ga>.01){vec3 g=vec3(0.);float k=1.,j=h(v*r+t);for(int i=0;i<16;i++){vec2 u=mix(v,gp,(float(i)+j)/16.*.8);vec3 s=texture2D(tDiffuse,u).rgb;g+=max(s-vec3(.22),0.)*k;k*=.94;}c+=g/16.*ga*.95;}
- vec2 d=(v-.5)*vec2(1.,.85);c*=1.-dot(d,d)*mix(1.08,.70,lo);c=tm(c);c=mix(c*12.92,1.055*pow(max(c,0.),vec3(1./2.4))-.055,step(.0031308,c));c+=(h(v*r+t)-.5)*.011;gl_FragColor=vec4(c,1.);}`,
+ vec3 tm(vec3 c){float p=max(c.r,max(c.g,c.b));const float s=.82;if(p<s)return c;float n=1.-(1.-s)*(1.-s)/(p+1.-2.*s);c*=n/p;return mix(c,vec3(n),1.-1./(.15*(p-n)+1.));}
+ void main(){float b=f*mix(smoothstep(.24,.76,abs(v.y-.5)),.68*smoothstep(.22,-.06,v.y),lo);vec3 c=vec3(0.);if(b>.003){float w=0.;for(int i=0;i<10;i++){float a=float(i)*2.39996,q=sqrt((float(i)+.5)/10.);vec2 o=vec2(cos(a),sin(a))*q*b*vec2(r.y/r.x,1.)*.011;vec3 s=texture2D(tDiffuse,v+o).rgb;float k=1.+dot(s,vec3(.5));c+=s*k;w+=k;}c/=w;}else c=texture2D(tDiffuse,v).rgb;
+ if(ga>.01){vec3 g=vec3(0.);float k=1.,j=h(v*r+t);for(int i=0;i<16;i++){vec2 u=mix(v,gp,(float(i)+j)/16.*.8);vec3 s=texture2D(tDiffuse,u).rgb;g+=max(s-vec3(.22),0.)*k;k*=.94;}c+=g/16.*ga*.85;}
+ vec2 d=(v-.5)*vec2(1.,.85);c*=1.-dot(d,d)*mix(1.18,.78,lo);c=tm(c);c=mix(c*12.92,1.055*pow(max(c,0.),vec3(1./2.4))-.055,step(.0031308,c));c+=(h(v*r+t)-.5)*.010;gl_FragColor=vec4(c,1.);}`,
   });
   comp.addPass(lens);
 
-  /* ---------- responsive scroll engine ---------- */
+  /* ---------- scroll engine ---------- */
   const secs = [...document.querySelectorAll("main > section")];
   const pins = secs.map((s) => s.firstElementChild as HTMLElement);
   let vw = 1;
@@ -853,11 +763,18 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   let peak = 0;
   let dipTo = 0;
 
+  /* Data-bus electrical charge pulse fired from CPU -> PCIe x16 slot on every scroll transition */
+  let busPulseT = 0;
+  const fireBusPulse = () => {
+    busPulseT = 0.001;
+  };
+
   const maxY = () => Math.max(1, document.documentElement.scrollHeight - innerHeight);
   const here = () => clamp(scrollY, 0, maxY());
 
   const toStop = (k: number) => {
     const target = clamp(k, 0, LAST_STOP);
+    if (target !== (goal ?? at_)) fireBusPulse();
     if (Math.abs(target - play) > 2) {
       play = target > play ? target - 1.15 : target + 1.15;
     }
@@ -877,6 +794,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     push_ = back_ = next_ = 0;
     ramp = 0;
     fresh = false;
+    fireBusPulse();
   };
 
   const input = (n: number) => {
@@ -937,6 +855,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
           lead = back_;
           back_ = next_ = ramp = 0;
           fresh = false;
+          fireBusPulse();
         }
       } else {
         back_ = 0;
@@ -1067,28 +986,28 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     if (i === 0) {
       s.low = ss(0.2, 0.82, p);
       s.show = CALIBRE;
-      s.rise = ss(0.26, 0.72, p);
+      s.rise = ss(0.32, 0.78, p);
     } else if (i === 1) {
       s.show = CALIBRE;
       s.rise = 1 - ss(0.88, 1, p);
     } else if (i === 2) {
       s.show = ADRISH;
-      s.rise = ss(0.02, 0.14, p) * (1 - ss(0.9, 1, p));
+      s.rise = ss(0.04, 0.18, p) * (1 - ss(0.9, 1, p));
       s.lock = ss(0.26, 0.46, p) * (1 - ss(0.82, 0.9, p));
       s.scr = ss(0.88, 1, p);
     } else if (i === 3) {
       s.show = VAULT;
-      s.rise = ss(0.02, 0.16, p) * (1 - ss(0.9, 1, p));
+      s.rise = ss(0.04, 0.18, p) * (1 - ss(0.9, 1, p));
       s.scr = 1 - ss(0.02, 0.16, p);
       const autoStep = p < 0.35 ? 0 : p < 0.56 ? 1 : 2;
       s.vaultStep = Math.max(vaultHand, autoStep);
     } else if (i === 4) {
       s.show = AUDIO;
-      s.rise = ss(0.02, 0.16, p) * (1 - ss(0.88, 1, p));
+      s.rise = ss(0.04, 0.18, p) * (1 - ss(0.88, 1, p));
     } else if (i === 5) {
       const g = REST[pick].show;
       s.show = g;
-      s.rise = ss(0, 0.12, p) * (1 - ss(0.76, 0.9, p));
+      s.rise = ss(0.02, 0.14, p) * (1 - ss(0.76, 0.9, p));
       s.low = 1 - ss(0.78, 1, p);
       s.hello = ss(0.82, 0.98, p);
     } else {
@@ -1098,7 +1017,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     return s;
   };
 
-  /* ---------- pointer & click interactions on motherboard ---------- */
+  /* ---------- pointer & click interactions ---------- */
   const rayc = new T.Raycaster();
   const plane = new T.Plane(new T.Vector3(0, 0, 1), -0.2);
   const v3 = new T.Vector3();
@@ -1112,7 +1031,6 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   let cur = 0;
   let lockNow = 0;
 
-  /* Hero circuit ignition state: starts 0 (completely disabled/unlit) -> completes to 1 -> surges & glows! */
   let circuitAge = calm ? 4.0 : 0.0;
   let surgeTimer = 0.0;
   let surgeFired = calm;
@@ -1152,11 +1070,10 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     (e) => {
       if (isModalOpen() || !free(e)) return;
       const s = onShow(e.clientX, e.clientY);
-      const c = s ? [s.x, Y0 - 2.5] : at(e.clientX, e.clientY);
+      const c = s ? [s.x, Y0 - 2.2] : at(e.clientX, e.clientY);
       if (!c) return;
-      poke(c[0], c[1], locked() ? 1.5 : 2.6, locked() ? -1.4 : -1.8, locked() ? 0 : 1.1);
-      // Clicking the central T-Logo chip on Hero replays a clean circuit power-up sequence!
-      if (sec === 0 && !s && Math.abs(c[0] - 1.5) < 17 && Math.abs(c[1] + 4.5) < 17) {
+      poke(c[0], c[1], locked() ? 1.5 : 2.8, locked() ? -1.4 : -1.5, locked() ? 0 : 1.3);
+      if (sec === 0 && !s && Math.abs(c[0] - dieCX) < dieHalf && Math.abs(c[1] - dieCY) < dieHalf) {
         circuitAge = 0;
         surgeFired = false;
         surgeTimer = 0;
@@ -1174,7 +1091,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       } else if (sec === 3 && onShow(e.clientX, e.clientY)) {
         const curStep = story(cur).vaultStep;
         vaultHand = curStep >= 2 ? 0 : curStep + 1;
-        poke(0, Y0 - 3, 4.0, -1.7, 1.0);
+        poke(0, Y0 - 2.5, 4.0, -1.5, 1.1);
       }
     },
     { signal },
@@ -1199,7 +1116,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     if (!say) return;
     let h = "";
     if (sec === 0) {
-      h = cur > 0.35 ? "" : "Click the T chip to replay.";
+      h = cur > 0.35 ? "" : hints.hero;
     } else if (sec === 2) {
       h = locked() ? (touches ? hints.stopped(touches) : touch ? hints.lockedTouch : hints.locked) : "";
     } else if (sec === 3 && riseNow > 0.5) {
@@ -1223,7 +1140,8 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     if (pick === i) return;
     pick = i;
     rows.forEach((b, k) => b.classList.toggle("on", k === i));
-    poke(0, Y0 - 2.5, 3.6, -1.3, 0.9);
+    fireBusPulse();
+    poke(0, Y0 - 2.0, 3.6, -1.2, 1.0);
   };
   rows.forEach((b, k) => b.classList.toggle("on", !k));
   const listEl = $("list");
@@ -1300,17 +1218,17 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   let lastVaultStep = -1;
   let wasLocked = false;
 
-  /* Per-section motherboard energy glow palette */
+  /* Neon-blue flagship logo palette + tasteful per-section hardware energy accents */
   const GLOW: Record<number, [number, number, number]> = {
-    0: [0.2, 0.76, 0.98], // Hero: Technited Minds circuit cyan
-    1: [0.22, 0.74, 0.62], // Highlight #1 Calibre: studio sage-teal
-    2: [0.16, 0.8, 0.5], // Highlight #2 Adrish: stealth emerald
-    3: [0.62, 0.5, 0.86], // CardVault: encrypted titanium-plum
-    4: [0.84, 0.64, 0.36], // Audio Amigos: warm studio gold
-    5: [0.78, 0.58, 0.34], // More work: warm amber
-    6: [0.84, 0.64, 0.36], // Contact: warm amber-gold
+    0: [0.06, 0.56, 1.0], // Hero: authentic neon blue matching logo.png
+    1: [0.14, 0.72, 0.64], // Calibre: studio teal
+    2: [0.1, 0.78, 0.48], // Adrish: stealth emerald
+    3: [0.46, 0.44, 0.94], // CardVault: deep encrypted indigo
+    4: [0.78, 0.6, 0.36], // Audio Amigos: warm studio amber
+    5: [0.18, 0.62, 0.96], // More work: subtle PCB electric blue
+    6: [0.12, 0.66, 1.0], // Contact: neon blue HELLO
   };
-  const glowNow: [number, number, number] = [0.2, 0.76, 0.98];
+  const glowNow: [number, number, number] = [0.06, 0.56, 1.0];
 
   const flag = (id: string, on: boolean) => $(id)?.setAttribute("aria-hidden", on ? "false" : "true");
   const ease = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -1335,10 +1253,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     last = n;
     const K = (v: number) => (first || calm ? 1 : 1 - Math.exp(-v * dt));
 
-    /* Drive Hero Motherboard Circuit Completion Sequence:
-       0.0s..0.35s: completely disabled / unlit copper traces
-       0.35s..2.75s: circuit powers up progressively from outer rails -> CPU pins -> T-logo traces
-       2.75s+: circuit complete! Radial power surge fires and the 3D T-Logo stays illuminated! */
+    /* Progressive circuit ignition: 0.0..0.3s totally disabled -> 0.3..2.7s circuit builds -> 2.7s+ neon-blue T glows! */
     if (!calm) {
       circuitAge += dt;
       const prog = ss(0.3, 2.7, circuitAge);
@@ -1347,11 +1262,11 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       if (prog >= 0.995 && !surgeFired) {
         surgeFired = true;
         surgeTimer = 0.001;
-        poke(1.5, -4.5, 4.5, -1.8, 1.4);
+        poke(dieCX, dieCY, 5.0, -1.5, 1.5);
       }
-      if (surgeTimer > 0 && surgeTimer < 1.35) {
+      if (surgeTimer > 0 && surgeTimer < 1.3) {
         surgeTimer += dt;
-        U.uSurge.value = surgeTimer / 1.35;
+        U.uSurge.value = surgeTimer / 1.3;
       } else {
         U.uSurge.value = 0;
       }
@@ -1359,6 +1274,15 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       U.uCircuit.value = 1;
       U.uComplete.value = 1;
       U.uSurge.value = 0;
+    }
+
+    /* High-speed PCIe data-bus charge pulse when scrolling between hardware stops */
+    if (busPulseT > 0 && busPulseT < 0.72) {
+      busPulseT += dt;
+      U.uBusPulse.value = clamp(busPulseT / 0.72, 0, 1);
+    } else {
+      busPulseT = 0;
+      U.uBusPulse.value = 0;
     }
 
     steer(n, dt, first);
@@ -1383,8 +1307,10 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       if (i !== 3) vaultHand = 0;
       if (i !== 2) touches = 0;
       jump.forEach((b) => b.setAttribute("aria-current", String(+b.dataset.j! === i)));
-      // Send a crisp electrical data wave down the motherboard bus when arriving at a project!
-      if (!first && i >= 1 && i <= 5) poke(0, Y0 - 2.2, 4.5, -1.6, 1.3);
+      if (!first && i >= 1 && i <= 5) {
+        fireBusPulse();
+        poke(0, Y0 - 1.5, 4.2, -1.3, 1.3);
+      }
     }
     hint();
 
@@ -1400,7 +1326,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       e.style.visibility = r < 0.02 ? "hidden" : "visible";
     });
 
-    /* Active 3D screen lifecycle emerging from the motherboard PCIe slot */
+    /* Precision motorized deployment out of the physical 3D PCIe x16 connector (rigid & weighted — no water bobbing!) */
     const want = s.show;
     if (now_ !== want) {
       riseNow = ease(riseNow, 0, K(10));
@@ -1438,16 +1364,13 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       const H = now_.H;
       const w = now_.W;
       if (Math.abs(dr) > 0.002 && riseNow > 0.01 && riseNow < 0.9 && !calm)
-        for (let x = -w / 2; x <= w / 2; x += 4) poke(x, Y0 - 1.8, 2.0, clamp(-dr * 6, -0.45, 0.45), 0.08);
-      const L = level(-w * 0.35);
-      const R = level(w * 0.35);
-      const b = calm ? 0 : 1;
-      now_.g.position.set(0, Y0, 1 - (1 - riseNow) * (H + 5) + (L + R) * 0.32 * b);
-      now_.g.rotation.set(
-        Math.PI / 2 - LEAN,
-        0,
-        ease(now_.g.rotation.z, clamp(((R - L) / w) * 0.9, -0.03, 0.03) * b, 0.15),
-      );
+        for (let x = -w / 2; x <= w / 2; x += 4.5) poke(x, Y0 - 1.4, 2.0, clamp(-dr * 5, -0.4, 0.4), 0.12);
+
+      // Smooth precision rise straight out of the physical PCIe x16 connector slot (z = 1.15 rests cleanly in the slot!)
+      const easedRise = riseNow * riseNow * (3 - 2 * riseNow);
+      now_.g.position.set(0, Y0, 1.15 - (1 - easedRise) * (H + 4.5));
+      now_.g.rotation.set(Math.PI / 2 - LEAN, 0, 0);
+
       u.uDs.value.set(w, H);
       u.uDz.value = now_.g.position.z;
       halo.position.set(0, Y0 + 2.4 + (Math.sin(LEAN) * H) / 2, now_.g.position.z + (Math.cos(LEAN) * H) / 2);
@@ -1457,7 +1380,6 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
         drawAudioAmigos(audioCtx, 960, 600, n * 0.001);
         audioTex.needsUpdate = true;
       }
-
       if (now_ === AUDIO && goal === null && (soaked += dt) > 0.18) {
         soaked = 0;
         soak(now_);
@@ -1469,26 +1391,25 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       drawCardVault(vaultCtx, 1120, 780, s.vaultStep);
       vaultTex.needsUpdate = true;
       if (now_ === VAULT) soak(VAULT);
-      if (s.vaultStep > 0) poke(0, Y0 - 3, 4.0, -1.6, 0.9);
+      if (s.vaultStep > 0) poke(0, Y0 - 2.5, 4.0, -1.4, 1.0);
     }
 
     halo.visible = !!now_ && riseNow > 0.01;
     u.uLum.value = now_ ? riseNow * now_.gain : 0;
     u.uDip.value = now_ ? ss(0.05, 0.5, riseNow) : 0;
 
-    /* Voice & signal ripples flowing across the motherboard traces */
     if ((now_ === CALIBRE || now_ === AUDIO) && riseNow > 0.78 && !calm && (voice -= dt) < 0) {
-      voice = now_ === AUDIO ? 0.22 + Math.random() * 0.24 : 0.28 + Math.random() * 0.34;
-      const amp = -(0.28 + Math.random() * 0.54);
-      for (let x = -9; x <= 9; x += 3) poke(x, Y0 - 3, 1.6, amp * (1 - Math.abs(x) / 14), 0.1);
+      voice = now_ === AUDIO ? 0.24 + Math.random() * 0.24 : 0.3 + Math.random() * 0.34;
+      const amp = -(0.22 + Math.random() * 0.42);
+      for (let x = -9; x <= 9; x += 3) poke(x, Y0 - 2.2, 1.6, amp * (1 - Math.abs(x) / 14), 0.12);
     }
 
     if (now_ === ADRISH && riseNow > 0.7 && !calm && (tick += dt) > 0.11) {
       tick = 0;
-      if (Math.random() < 0.75) {
+      if (Math.random() < 0.72) {
         const x = Math.round((Math.random() - 0.5) * 28) + 0.5;
         const y = Math.round(Y0 - 3 - Math.random() * 18) + 0.5;
-        poke(x, y, 0.9, locked() ? 0 : -0.6, 1.15);
+        poke(x, y, 0.95, locked() ? 0 : -0.5, 1.25);
       }
     }
 
@@ -1515,17 +1436,15 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     for (let k = 0; k < 3; k++) glowNow[k] = ease(glowNow[k], G[k], K(4));
     u.uGlow.value.set(...glowNow);
 
-    const idle = mix(0.85, 0.38, s.low);
-    u.uIdle.value = calm ? 0 : ease(u.uIdle.value, idle, K(3));
     if (!calm) u.uT.value += dt;
 
-    boardMat.envMapIntensity = mix(0.92, 0.35, s.low);
-    chipMat.envMapIntensity = mix(0.88, 0.3, s.low);
-    sun.intensity = mix(2.6, 0.75, s.low) + s.scr * 1.1;
-    u.uBg.value.set(0.0038, 0.0044, 0.0056);
-    sky.setRGB(0.0038, 0.0044, 0.0056);
+    /* Deep pitch-black PCB lighting balance */
+    boardMat.envMapIntensity = mix(0.62, 0.28, s.low);
+    hwMat.envMapIntensity = mix(0.95, 0.42, s.low);
+    sun.intensity = mix(1.65, 0.75, s.low) + s.scr * 1.0;
+    u.uBg.value.set(0.0012, 0.0015, 0.0022);
+    sky.setRGB(0.0012, 0.0015, 0.0022);
 
-    /* Pointer energizes the motherboard traces & chips */
     if (ptr.on && ptr.moved && !calm && !isModalOpen()) {
       const c = onShow(ptr.x, ptr.y) ? null : at(ptr.x, ptr.y);
       if (c && Math.abs(c[0]) < GW / 2 && Math.abs(c[1]) < GH / 2) {
@@ -1539,9 +1458,9 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
               poke(
                 lastCell[0] + (dx * z) / m,
                 lastCell[1] + (dy * z) / m,
-                locked() ? 1.1 : 1.6,
-                (locked() ? -0.14 : -0.18) * Math.min(1.5, L + 0.2),
-                locked() ? 0 : 0.09,
+                locked() ? 1.1 : 1.7,
+                (locked() ? -0.14 : -0.16) * Math.min(1.5, L + 0.2),
+                locked() ? 0 : 0.14,
               );
           }
         }
@@ -1553,13 +1472,13 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     acc += dt;
     let st = 0;
     while (acc > 1 / 60 && st < 2) {
-      pool(locked() ? 0.974 : 0.946);
+      pool(locked() ? 0.974 : 0.942);
       acc -= 1 / 60;
       st++;
     }
     if (st && still < 70) push();
 
-    /* Slanted 3D camera orbit (same iconic angle as earlier keyboard layout!) */
+    /* Weighted, cinematic hardware camera crane */
     const hi = cur > 4.5 ? TOP.end : TOP.hero;
     const lo = LOW(now_ || want);
     const e = ss(0, 1, s.low);
@@ -1569,20 +1488,20 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       c[3] -= s.scr * (tall ? 0 : 5);
       c[5] += s.scr * 5;
     }
-    camNow = camNow && !first ? camNow.map((v, k) => ease(v, c[k], K(8))) : c;
+    camNow = camNow && !first ? camNow.map((v, k) => ease(v, c[k], K(7.5))) : c;
 
     const mx = ptr.on ? ptr.x / vw - 0.5 : 0;
     const my = ptr.on ? ptr.y / vh - 0.5 : 0;
-    sway[0] = ease(sway[0], mx, K(3));
-    sway[1] = ease(sway[1], my, K(3));
+    sway[0] = ease(sway[0], mx, K(2.8));
+    sway[1] = ease(sway[1], my, K(2.8));
 
     const q = camNow.slice();
     if (!tall && vh < 480 && s.low > 0) {
       q[0] -= s.low * (sec === 5 ? 11 : 5);
       q[3] += s.low * (sec === 5 ? 22 : 12);
     }
-    const az = ((q[4] + sway[0] * 5 + (calm ? 0 : Math.sin(n * 0.00023) * 0.7)) * Math.PI) / 180;
-    const el = ((q[5] - sway[1] * 2.5) * Math.PI) / 180;
+    const az = ((q[4] + sway[0] * 4.5 + (calm ? 0 : Math.sin(n * 0.00022) * 0.6)) * Math.PI) / 180;
+    const el = ((q[5] - sway[1] * 2.2) * Math.PI) / 180;
     const D = q[3] * (tall ? 1 : Math.max(1, 1.6 / (vw / vh)));
 
     cam.position.set(
@@ -1592,10 +1511,10 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     );
     cam.lookAt(q[0], q[1], q[2]);
 
-    lens.uniforms.f.value = mix(0.55, 0.7, s.low) * (tall ? 0.55 : 1);
+    lens.uniforms.f.value = mix(0.5, 0.68, s.low) * (tall ? 0.55 : 1);
     lens.uniforms.lo.value = s.low;
     lens.uniforms.t.value = calm ? 0 : (n % 1000) / 1000;
-    bloom.strength = mix(0.36, 0.2, s.low);
+    bloom.strength = mix(0.52, 0.24, s.low);
     v3.set(0, 2, 0.2).project(cam);
     lens.uniforms.gp.value.set(v3.x * 0.5 + 0.5, v3.y * 0.5 + 0.5);
     lens.uniforms.ga.value = ss(0.1, 0.7, s.scr);
