@@ -140,7 +140,6 @@ export const more: { title: string; items: WorkItem[] } = {
 export const contact = {
   title: "Let’s build.",
   text: "Have an app or product idea? Send a note and we’ll get back to you.",
-  spelled: "HELLO",
 };
 
 export const hints = {

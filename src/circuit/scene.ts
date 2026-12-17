@@ -7,6 +7,7 @@ import { hints, more, MoreScreenKey } from "../content";
 import {
   drawAudioAmigos,
   drawCardVault,
+  drawContactOled,
   drawFounderDossier,
   drawHasdeo,
   drawPromptOptimizer,
@@ -15,7 +16,7 @@ import {
 import { DOORS, LAST_STOP, LEG, point } from "../keys/timeline";
 import { createMotherboardHardware } from "./hardware";
 import { createPcbTextures } from "./pcbTexture";
-import { HW_VERT, MIRROR } from "./shaders";
+import { EM_PULSES, HW_VERT, MIRROR } from "./shaders";
 
 const STILLS = ["calibre", "adrish", "adrish-split", "horby", "wificam"] as const;
 const FONT = '"Archivo Variable",sans-serif';
@@ -49,7 +50,6 @@ interface SceneState {
   lock: number;
   scr: number;
   low: number;
-  hello: number;
   vaultStep: number;
 }
 
@@ -150,7 +150,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   sc.add(sun);
 
   /* ---------- procedural matte-black PCB maps & multi-part 3D hardware ---------- */
-  const { pcbMap, detailMap, helloMap, dieCX, dieCY, dieHalf, isReservedCell } = createPcbTextures(GW, GH, Y0);
+  const { pcbMap, detailMap, dieCX, dieCY, dieHalf, isReservedCell } = createPcbTextures(GW, GH, Y0);
   const { qfpGeo, capGeo, smdGeo, staticGroup } = createMotherboardHardware(
     GW,
     GH,
@@ -162,55 +162,19 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   );
   sc.add(staticGroup);
 
-  /* ---------- CPU electrical signal field (drives live trace pulses without wobbling rigid PCB) ---------- */
-  const PX = GW;
-  const PY = GH;
-  const h0 = new Float32Array(PX * PY);
-  const h1 = new Float32Array(PX * PY);
-  const lit = new Float32Array(PX * PY);
-  const sd = new Uint16Array(PX * PY * 4);
-  const sim = new T.DataTexture(sd, PX, PY, T.RGBAFormat, T.HalfFloatType);
-  sim.magFilter = sim.minFilter = T.LinearFilter;
-  const half = T.DataUtils.toHalfFloat;
-  let ha = h0;
-  let hb = h1;
-  let still = 0;
+  /* ---------- physics-accurate PCB electromagnetic & circuit-atom pulse ring buffer ---------- */
+  /* Each pulse propagates OUT across the 45°-routed copper traces & silicon atom lattice,
+     then reflects cleanly BACK IN (transmission-line impedance reflection — zero watery wobble!) */
+  const PULSE_COUNT = 6;
+  const pulseData = Array.from({ length: PULSE_COUNT }, () => new T.Vector4(0, 0, 1, 0));
+  const pulseDur = new Float32Array(PULSE_COUNT).fill(1.7);
+  let pulseCursor = 0;
 
-  const poke = (x: number, y: number, r: number, f: number, l = 0) => {
-    const cx = x + GW / 2;
-    const cy = y + GH / 2;
-    const R = Math.max(0.85, r);
-    const a = Math.max(1, Math.floor(cx - R * 2));
-    const b = Math.min(PX - 2, Math.ceil(cx + R * 2));
-    const c = Math.max(1, Math.floor(cy - R * 2));
-    const d = Math.min(PY - 2, Math.ceil(cy + R * 2));
-    for (let j = c; j <= d; j++)
-      for (let i = a; i <= b; i++) {
-        const g = Math.exp(-((i - cx) ** 2 + (j - cy) ** 2) / (R * R));
-        ha[j * PX + i] = clamp(ha[j * PX + i] + f * g, -2.0, 2.0);
-        lit[j * PX + i] = Math.min(1.8, lit[j * PX + i] + l * g);
-      }
-    still = 0;
-  };
-  const pool = (damp: number) => {
-    for (let j = 1; j < PY - 1; j++)
-      for (let i = 1, k = j * PX + 1; i < PX - 1; i++, k++)
-        hb[k] = ((ha[k - 1] + ha[k + 1] + ha[k - PX] + ha[k + PX]) * 0.5 - hb[k]) * damp;
-    [ha, hb] = [hb, ha];
-  };
-  const push = () => {
-    let m = 0;
-    for (let k = 0, n = PX * PY; k < n; k++) {
-      const v = ha[k];
-      const l = (lit[k] *= 0.935);
-      sd[k * 4] = half(v);
-      sd[k * 4 + 1] = half(l);
-      const a = v < 0 ? -v : v;
-      if (a > m) m = a;
-      if (l > m) m = l;
-    }
-    still = m < 0.004 ? still + 1 : 0;
-    sim.needsUpdate = true;
+  const emitPulse = (x: number, y: number, strength = 1.0, duration = 1.7) => {
+    if (calm) return;
+    pulseData[pulseCursor].set(x, y, 0.001, strength);
+    pulseDur[pulseCursor] = duration;
+    pulseCursor = (pulseCursor + 1) % PULSE_COUNT;
   };
 
   /* ---------- reflection sampler ---------- */
@@ -240,15 +204,13 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   });
 
   const U = {
-    uSim: { value: sim },
+    uPulse: { value: pulseData },
     uPcb: { value: pcbMap },
     uDetail: { value: detailMap },
-    uHello: { value: helloMap },
     uCircuit: { value: calm ? 1.0 : 0.0 },
     uComplete: { value: calm ? 1.0 : 0.0 },
     uSurge: { value: 0.0 },
     uBusPulse: { value: 0.0 },
-    uHelloMix: { value: 0.0 },
     uScr: { value: 0 },
     uLock: { value: 0 },
     uT: { value: 0 },
@@ -288,8 +250,10 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform sampler2D uPcb,uDetail,uHello;uniform float uCircuit,uComplete,uSurge,uBusPulse,uHelloMix,uT,uDip,uLock;varying vec3 vWorldP;varying vec2 vPcbUv;\n" +
-          MIRROR,
+        "#include <common>\nuniform sampler2D uPcb,uDetail;uniform float uCircuit,uComplete,uSurge,uBusPulse,uT,uDip,uLock;varying vec3 vWorldP;varying vec2 vPcbUv;\n" +
+          MIRROR +
+          "\n" +
+          EM_PULSES,
       )
       .replace(
         "#include <color_fragment>",
@@ -340,7 +304,6 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
  float reg=pcbE.b;
  float isT=smoothstep(.75,.95,reg);
  float isBus=smoothstep(.35,.65,reg)*(1.-isT);
- vec4 wSim=texture2D(uSim,vPcbUv);
  float L=1.-smoothstep(uLock-2.5,uLock,length(vWorldP.xy-vec2(0.,uY0)));L*=step(.01,uLock);
 
  // Starts 100% disabled/non-glowing at uCircuit = 0 -> progressively completes trace-by-trace!
@@ -371,29 +334,24 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
  baseLum=mix(baseLum,1.75,isT);
  float steady=(baseLum*(.55+.45*uComplete)+packet*mix(.25,.70,isT)+headSpark*2.4+surgeRing+busWave)*litOn;
 
- float tFade=mix(1.,1.-isT*.90,uHelloMix);
- totalEmissiveRadiance+=traceCol*trE*steady*tFade;
+ // Central T logo stays 100% intact and glowing on every stop (never overwritten by text!)
+ totalEmissiveRadiance+=traceCol*trE*steady;
 
  // Smooth soft neon-blue glow under the completed T on pitch-black silicon (zero hard circular boundary!)
- float dieRadial=exp(-distDie*.15)*smoothstep(15.5,3.5,distDie)*uComplete*(1.-uHelloMix);
+ float dieRadial=exp(-distDie*.15)*smoothstep(15.5,3.5,distDie)*uComplete;
  totalEmissiveRadiance+=neonDeep*dieRadial*.24;
 
- // Crisp electric signal ripples strictly along energized copper traces (rigid PCB, no water wobble)
- float traceRipple=(abs(wSim.r)*(1.-L)*1.4+wSim.g*2.1)*trE*litOn;
- totalEmissiveRadiance+=(mix(neonElectric,uGlow,.5)+vec3(.2))*traceRipple;
+ // Physics-accurate PCB circuit-atom EM waves: propagate OUT along 45-deg traces & atom lattice, then reflect BACK IN!
+ vec2 em=emWave(vWorldP.xy)*(1.-L);
+ vec3 pulseHue=mix(neonElectric,uGlow,.5)+vec3(.18,.26,.34);
+ totalEmissiveRadiance+=pulseHue*em.x*trE*litOn*1.35;
+ // Quantized silicon circuit-atom lattice dots shimmer crisply inside the outward+inward EM wavefront!
+ float atomMask=(1.-isT*.82)*step(.01,uCircuit);
+ totalEmissiveRadiance+=mix(neonCore,pulseHue,.45)*em.y*atomMask*.58;
 
  // Glowing PCIe x16 gold-pin slot line lighting up right as each display deploys out of the connector!
  float slotGlow=exp(-pow((vWorldP.y-uY0)/.9,2.))*smoothstep(uDs.x*.5+1.8,uDs.x*.5-.8,abs(vWorldP.x))*uDip;
  totalEmissiveRadiance+=(mix(neonElectric,uGlow,.6)*1.5+vec3(.25))*slotGlow;
-
- // Contact stop: clean circuit-etched HELLO across the slanted board
- if(uHelloMix>.01){
-   vec2 hUv=(vWorldP.xy-vec2(0.,-5.5))/vec2(56.,40.)+.5;
-   if(hUv.x>0.&&hUv.x<1.&&hUv.y>0.&&hUv.y<1.){
-     float hm=texture2D(uHello,hUv).r;
-     totalEmissiveRadiance+=mix(neonElectric,vec3(.92,.96,1.),.55)*hm*uHelloMix*1.65;
-   }
- }
 
  // Real-time display reflections across the dark glossy silicon die & matte-black PCB
  if(uLum>.002){
@@ -433,7 +391,10 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying vec3 vP,vN;varying vec2 vCell;varying float vPart,vLz,vGlow,vJit,vAir,vOn;\n" + MIRROR,
+        "#include <common>\nvarying vec3 vP,vN;varying vec2 vCell;varying float vPart,vLz,vJit,vAir,vOn;\n" +
+          MIRROR +
+          "\n" +
+          EM_PULSES,
       )
       .replace(
         "#include <color_fragment>",
@@ -447,9 +408,10 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       .replace(
         "#include <emissivemap_fragment>",
         `vec3 N=normalize(vN),V=normalize(cameraPosition-vP);
- // Subtle under-chip solder glow only when active electrical pulse passes beneath
+ // Subtle under-chip solder-joint illumination strictly when an EM circuit-atom pulse sweeps beneath
+ vec2 hwEm=emWave(vCell);
  float edgeBase=smoothstep(.30,.02,vLz)*(1.-vAir);
- totalEmissiveRadiance+=uGlow*(edgeBase*(vGlow*1.35+.025*vOn));
+ totalEmissiveRadiance+=uGlow*(edgeBase*(hwEm.x*1.15+.025*vOn));
  if(uLum>.002){
    float f=uY0-vP.y;
    vec3 C=vec3(clamp(vP.x,-uDs.x*.4,uDs.x*.4),uY0,uDz+uDs.y*.6)-vP;
@@ -501,7 +463,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   lamp.position.set(0, 0, 4);
   sc.add(lamp);
 
-  /* Adrish Stealth Glass shield hovering above the matte-black motherboard */
+  /* Adrish rigid optical micro-louvered privacy shield (armored glass — zero liquid wobble!) */
   const glass = new T.Mesh(
     new T.PlaneGeometry(GW, GH),
     new T.ShaderMaterial({
@@ -513,9 +475,23 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       uniforms: U,
       vertexShader:
         "varying vec3 P;void main(){P=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}",
-      fragmentShader: `varying vec3 P;uniform float uLock,uT;${MIRROR}
- void main(){float d=length(P.xy-vec2(0.,uY0)),m=smoothstep(uLock,uLock-1.2,d)*step(.01,uLock);if(m<.004)discard;vec2 g=grad((P.xy+uG*.5)/uG)*.85;g+=vec2(cos(P.x*.11+uT*.5),sin(P.y*.14-uT*.4))*.012;vec3 N=normalize(vec3(-g,1.)),V=normalize(cameraPosition-P);float F=.05+.95*pow(1.-max(dot(N,V),0.),2.6);vec3 r=mirror(P,N,V,.22)*F*1.8;
- vec3 H=normalize(V+normalize(vec3(-.42,.62,.5)));float s=pow(max(dot(N,H),0.),220.);float e=exp(-abs(d-uLock+.6)*1.1);float w=min(length(g)*1.4,1.);vec3 c=r+vec3(.78,.96,.88)*(s*.7+w*.04)+uGlow*(e*1.2+.006+w*.04);float f=1.-haze(P.xy);gl_FragColor=vec4(c*m*f,m*f*(.10+F*.26));}`,
+      fragmentShader: `varying vec3 P;uniform float uLock,uT;${MIRROR}\n${EM_PULSES}
+ void main(){
+   float d=length(P.xy-vec2(0.,uY0)),m=smoothstep(uLock,uLock-1.2,d)*step(.01,uLock);
+   if(m<.004)discard;
+   vec3 N=vec3(0.,0.,1.),V=normalize(cameraPosition-P);
+   float F=.06+.94*pow(1.-max(dot(N,V),0.),2.8);
+   vec3 r=mirror(P,N,V,.18)*F*1.55;
+   // Rigid polarized micro-louver optical privacy grid + crisp impact deflection rings
+   float louver=smoothstep(.88,.98,abs(sin(P.x*7.5)))*.10+smoothstep(.92,.99,abs(sin(P.y*7.5)))*.05;
+   vec2 shEm=emWave(P.xy);
+   float e=exp(-abs(d-uLock+.6)*1.1);
+   vec3 H=normalize(V+normalize(vec3(-.42,.62,.5)));
+   float s=pow(max(dot(N,H),0.),200.);
+   vec3 c=r+vec3(.72,.98,.86)*(s*.55+shEm.y*.38)+uGlow*(e*1.35+louver*.35+shEm.x*.42+.008);
+   float f=1.-haze(P.xy);
+   gl_FragColor=vec4(c*m*f,m*f*(.11+F*.24+louver*.14));
+ }`,
     }),
   );
   glass.position.z = 2.4;
@@ -660,6 +636,14 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   drawFounderDossier(founderCv.getContext("2d")!, 1120, 700);
   const FOUNDER = makeScreen(42, [1120, 700], () => founderCv, [228, 197, 150], 1.6);
   FOUNDER.mesh = slab(FOUNDER.g, FOUNDER.W, FOUNDER.H, 1, tx(founderCv));
+
+  /* Contact Hardware Status OLED Module (deploys cleanly from PCIe x16 behind the untouched glowing "T" CPU chip!) */
+  const contactCv = cv(1120, 580);
+  const contactCtx = contactCv.getContext("2d")!;
+  drawContactOled(contactCtx, 1120, 580, 0);
+  const contactTex = tx(contactCv);
+  const CONTACT = makeScreen(39, [1120, 580], () => contactCv, [56, 175, 255], 1.45);
+  CONTACT.mesh = slab(CONTACT.g, CONTACT.W, CONTACT.H, 0.9, contactTex);
 
   const soak = (s: Screen) => {
     const i = s.src();
@@ -979,7 +963,6 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       lock: 0,
       scr: 0,
       low: 1,
-      hello: 0,
       vaultStep: 0,
     };
 
@@ -1005,14 +988,18 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       s.show = AUDIO;
       s.rise = ss(0.04, 0.18, p) * (1 - ss(0.88, 1, p));
     } else if (i === 5) {
-      const g = REST[pick].show;
-      s.show = g;
-      s.rise = ss(0.02, 0.14, p) * (1 - ss(0.76, 0.9, p));
-      s.low = 1 - ss(0.78, 1, p);
-      s.hello = ss(0.82, 0.98, p);
+      if (p < 0.86) {
+        s.show = REST[pick].show;
+        s.rise = ss(0.02, 0.14, p) * (1 - ss(0.74, 0.85, p));
+      } else {
+        s.show = CONTACT;
+        s.rise = ss(0.86, 1.0, p);
+      }
+      s.low = 1 - ss(0.76, 1, p);
     } else {
       s.low = 0;
-      s.hello = 1;
+      s.show = CONTACT;
+      s.rise = 1;
     }
     return s;
   };
@@ -1072,7 +1059,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       const s = onShow(e.clientX, e.clientY);
       const c = s ? [s.x, Y0 - 2.2] : at(e.clientX, e.clientY);
       if (!c) return;
-      poke(c[0], c[1], locked() ? 1.5 : 2.8, locked() ? -1.4 : -1.5, locked() ? 0 : 1.3);
+      emitPulse(c[0], c[1], locked() ? 1.25 : 1.15, locked() ? 1.15 : 1.75);
       if (sec === 0 && !s && Math.abs(c[0] - dieCX) < dieHalf && Math.abs(c[1] - dieCY) < dieHalf) {
         circuitAge = 0;
         surgeFired = false;
@@ -1091,7 +1078,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       } else if (sec === 3 && onShow(e.clientX, e.clientY)) {
         const curStep = story(cur).vaultStep;
         vaultHand = curStep >= 2 ? 0 : curStep + 1;
-        poke(0, Y0 - 2.5, 4.0, -1.5, 1.1);
+        emitPulse(0, Y0 - 2.5, 1.2, 1.6);
       }
     },
     { signal },
@@ -1104,7 +1091,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (locked() && e.key.length === 1 && e.key !== " ") {
         touches++;
-        poke((Math.random() - 0.5) * 34, Math.random() * 16 - 4, 1.4, -1.2);
+        emitPulse((Math.random() - 0.5) * 32, Math.random() * 16 - 4, 1.15, 1.05);
       }
     },
     { signal },
@@ -1141,7 +1128,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     pick = i;
     rows.forEach((b, k) => b.classList.toggle("on", k === i));
     fireBusPulse();
-    poke(0, Y0 - 2.0, 3.6, -1.2, 1.0);
+    emitPulse(0, Y0 - 2.0, 1.05, 1.5);
   };
   rows.forEach((b, k) => b.classList.toggle("on", !k));
   const listEl = $("list");
@@ -1180,9 +1167,11 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   document.body.classList.add("live");
 
   /* ---------- frame loop ---------- */
+  /* Contact (TOP.end) frames BOTH the untouched glowing neon-blue "T" CPU chip in the foreground
+     AND the sleek Contact Hardware OLED module deploying behind it from the PCIe x16 slot! */
   const TOP = tall
-    ? { hero: [1, -10, 0, 102, -4, 52], end: [0, -10, 0, 102, 4, 52] }
-    : { hero: [0, -7, 0, 104, -10, 48], end: [0, -7, 0, 102, 9, 48] };
+    ? { hero: [1, -10, 0, 102, -4, 52], end: [0, 3, 2, 142, 0, 34] }
+    : { hero: [0, -7, 0, 104, -10, 48], end: [-11.5, 4.8, 3.8, 114, -5, 30] };
   const LOW = (s: Screen | null): View => {
     const H = s ? s.H : 26;
     return tall
@@ -1200,20 +1189,20 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
 
   let first = true;
   let last = performance.now();
-  let acc = 0;
   let tick = 0;
   let slow = 0;
   let frames = 0;
   const sway = [0, 0];
   let lowNow = 0;
   let scrNow = 0;
-  let helloNow = 0;
   let calibreTimer = 0;
   let audioTimer = 0;
   let camNow: View | null = null;
   let lastRise = 0;
   let soaked = 0;
   let audioDrawAcc = 0;
+  let contactDrawAcc = 0;
+  let lastHoverPulse = -1e9;
   let voice = 0;
   let lastVaultStep = -1;
   let wasLocked = false;
@@ -1262,7 +1251,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       if (prog >= 0.995 && !surgeFired) {
         surgeFired = true;
         surgeTimer = 0.001;
-        poke(dieCX, dieCY, 5.0, -1.5, 1.5);
+        emitPulse(dieCX, dieCY, 1.35, 2.0);
       }
       if (surgeTimer > 0 && surgeTimer < 1.3) {
         surgeTimer += dt;
@@ -1296,8 +1285,6 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     scrNow = ease(scrNow, s.scr, K(10));
     if (!s.scr && scrNow < 0.002) scrNow = 0;
     s.scr = scrNow;
-    helloNow = ease(helloNow, s.hello, K(8));
-    u.uHelloMix.value = helloNow;
 
     calibreTimer = i === 1 ? calibreTimer + dt : 0;
     audioTimer = i === 4 ? audioTimer + dt : 0;
@@ -1307,9 +1294,9 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       if (i !== 3) vaultHand = 0;
       if (i !== 2) touches = 0;
       jump.forEach((b) => b.setAttribute("aria-current", String(+b.dataset.j! === i)));
-      if (!first && i >= 1 && i <= 5) {
+      if (!first && i >= 1 && i <= 6) {
         fireBusPulse();
-        poke(0, Y0 - 1.5, 4.2, -1.3, 1.3);
+        emitPulse(i === 6 ? dieCX : 0, i === 6 ? dieCY : Y0 - 1.8, 1.15, 1.8);
       }
     }
     hint();
@@ -1358,13 +1345,15 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     }
 
     const dr = riseNow - lastRise;
+    const crossedRise = lastRise <= 0.14 && riseNow > 0.14;
     lastRise = riseNow;
 
     if (now_) {
       const H = now_.H;
       const w = now_.W;
-      if (Math.abs(dr) > 0.002 && riseNow > 0.01 && riseNow < 0.9 && !calm)
-        for (let x = -w / 2; x <= w / 2; x += 4.5) poke(x, Y0 - 1.4, 2.0, clamp(-dr * 5, -0.4, 0.4), 0.12);
+      if (crossedRise && dr > 0 && !calm) {
+        emitPulse(0, Y0 - 1.4, 0.95, 1.65);
+      }
 
       // Smooth precision rise straight out of the physical PCIe x16 connector slot (z = 1.15 rests cleanly in the slot!)
       const easedRise = riseNow * riseNow * (3 - 2 * riseNow);
@@ -1380,7 +1369,12 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
         drawAudioAmigos(audioCtx, 960, 600, n * 0.001);
         audioTex.needsUpdate = true;
       }
-      if (now_ === AUDIO && goal === null && (soaked += dt) > 0.18) {
+      if (now_ === CONTACT && goal === null && !calm && (contactDrawAcc += dt) > 0.1) {
+        contactDrawAcc = 0;
+        drawContactOled(contactCtx, 1120, 580, n * 0.001);
+        contactTex.needsUpdate = true;
+      }
+      if ((now_ === AUDIO || now_ === CONTACT) && goal === null && (soaked += dt) > 0.22) {
         soaked = 0;
         soak(now_);
       }
@@ -1391,26 +1385,29 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       drawCardVault(vaultCtx, 1120, 780, s.vaultStep);
       vaultTex.needsUpdate = true;
       if (now_ === VAULT) soak(VAULT);
-      if (s.vaultStep > 0) poke(0, Y0 - 2.5, 4.0, -1.4, 1.0);
+      if (s.vaultStep > 0) emitPulse(0, Y0 - 2.5, 1.15, 1.6);
     }
 
     halo.visible = !!now_ && riseNow > 0.01;
     u.uLum.value = now_ ? riseNow * now_.gain : 0;
     u.uDip.value = now_ ? ss(0.05, 0.5, riseNow) : 0;
 
-    if ((now_ === CALIBRE || now_ === AUDIO) && riseNow > 0.78 && !calm && (voice -= dt) < 0) {
-      voice = now_ === AUDIO ? 0.24 + Math.random() * 0.24 : 0.3 + Math.random() * 0.34;
-      const amp = -(0.22 + Math.random() * 0.42);
-      for (let x = -9; x <= 9; x += 3) poke(x, Y0 - 2.2, 1.6, amp * (1 - Math.abs(x) / 14), 0.12);
+    /* Clean periodic hardware clock-sync EM circuit-atom pulses (outward TX -> inward RX reflection) */
+    if ((now_ === CALIBRE || now_ === AUDIO || now_ === CONTACT) && riseNow > 0.78 && !calm && (voice -= dt) < 0) {
+      if (now_ === CONTACT) {
+        voice = 2.5;
+        emitPulse(dieCX, dieCY, 0.78, 2.15);
+      } else {
+        voice = now_ === AUDIO ? 1.85 : 2.15;
+        emitPulse(0, Y0 - 2.2, 0.68, 1.75);
+      }
     }
 
-    if (now_ === ADRISH && riseNow > 0.7 && !calm && (tick += dt) > 0.11) {
+    if (now_ === ADRISH && riseNow > 0.7 && !calm && !locked() && (tick += dt) > 1.35) {
       tick = 0;
-      if (Math.random() < 0.72) {
-        const x = Math.round((Math.random() - 0.5) * 28) + 0.5;
-        const y = Math.round(Y0 - 3 - Math.random() * 18) + 0.5;
-        poke(x, y, 0.95, locked() ? 0 : -0.5, 1.25);
-      }
+      const x = (Math.random() - 0.5) * 24;
+      const y = Y0 - 5 - Math.random() * 14;
+      emitPulse(x, y, 0.62, 1.5);
     }
 
     flag("calibre-0", calibreTimer < 3.0);
@@ -1448,35 +1445,31 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     if (ptr.on && ptr.moved && !calm && !isModalOpen()) {
       const c = onShow(ptr.x, ptr.y) ? null : at(ptr.x, ptr.y);
       if (c && Math.abs(c[0]) < GW / 2 && Math.abs(c[1]) < GH / 2) {
-        if (lastCell) {
-          const dx = c[0] - lastCell[0];
-          const dy = c[1] - lastCell[1];
-          const L = Math.hypot(dx, dy);
-          if (L < 40) {
-            const m = Math.min(8, Math.ceil(L / 1.4));
-            for (let z = 1; z <= m; z++)
-              poke(
-                lastCell[0] + (dx * z) / m,
-                lastCell[1] + (dy * z) / m,
-                locked() ? 1.1 : 1.7,
-                (locked() ? -0.14 : -0.16) * Math.min(1.5, L + 0.2),
-                locked() ? 0 : 0.14,
-              );
-          }
+        const distMoved = lastCell ? Math.hypot(c[0] - lastCell[0], c[1] - lastCell[1]) : 99;
+        if (n - lastHoverPulse > 280 && distMoved >= 5.5) {
+          emitPulse(c[0], c[1], locked() ? 0.65 : 0.72, locked() ? 1.15 : 1.65);
+          lastHoverPulse = n;
+          lastCell = c;
         }
-        lastCell = c;
-      } else lastCell = null;
+      } else {
+        lastCell = null;
+      }
       ptr.moved = false;
     }
 
-    acc += dt;
-    let st = 0;
-    while (acc > 1 / 60 && st < 2) {
-      pool(locked() ? 0.974 : 0.942);
-      acc -= 1 / 60;
-      st++;
+    /* Advance active electromagnetic circuit-atom pulses (outward TX -> inward RX reflection) */
+    if (!calm) {
+      for (let k = 0; k < PULSE_COUNT; k++) {
+        const pl = pulseData[k];
+        if (pl.z > 0 && pl.z < 1) {
+          pl.z += dt / pulseDur[k];
+          if (pl.z >= 1) {
+            pl.z = 1;
+            pl.w = 0;
+          }
+        }
+      }
     }
-    if (st && still < 70) push();
 
     /* Weighted, cinematic hardware camera crane */
     const hi = cur > 4.5 ? TOP.end : TOP.hero;

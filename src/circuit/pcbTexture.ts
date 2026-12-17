@@ -19,7 +19,6 @@ import * as T from "three";
 export interface PcbTextures {
   pcbMap: T.CanvasTexture;
   detailMap: T.CanvasTexture;
-  helloMap: T.CanvasTexture;
   dieCX: number;
   dieCY: number;
   dieHalf: number;
@@ -540,26 +539,6 @@ export function createPcbTextures(gw: number, gh: number, y0: number): PcbTextur
   detailMap.magFilter = T.LinearFilter;
   detailMap.needsUpdate = true;
 
-  /* ---------- 6. CONTACT "HELLO" CIRCUIT MATRIX MASK ---------- */
-  const hCv = document.createElement("canvas");
-  hCv.width = 1024;
-  hCv.height = 768;
-  const hCtx = hCv.getContext("2d")!;
-  hCtx.fillStyle = "#000";
-  hCtx.fillRect(0, 0, 1024, 768);
-  hCtx.fillStyle = "#fff";
-  hCtx.textAlign = "center";
-  hCtx.textBaseline = "middle";
-  hCtx.font = '800 185px "Archivo Variable",system-ui,sans-serif';
-  hCtx.letterSpacing = "14px";
-  hCtx.fillText("HELLO", 512, 418);
-  hCtx.fillStyle = "rgba(0,0,0,0.34)";
-  for (let y = 260; y < 560; y += 9) hCtx.fillRect(100, y, 824, 2.5);
-
-  const helloMap = new T.CanvasTexture(hCv);
-  helloMap.anisotropy = 4;
-  helloMap.needsUpdate = true;
-
   const isReservedCell = (cx: number, cy: number) => {
     // Keep central CPU socket & surrounding pin collar unobstructed
     if (Math.abs(cx - dieCX) < dieHalf + 2.4 && Math.abs(cy - dieCY) < dieHalf + 2.4) return true;
@@ -570,5 +549,5 @@ export function createPcbTextures(gw: number, gh: number, y0: number): PcbTextur
     return false;
   };
 
-  return { pcbMap, detailMap, helloMap, dieCX, dieCY, dieHalf, isReservedCell };
+  return { pcbMap, detailMap, dieCX, dieCY, dieHalf, isReservedCell };
 }

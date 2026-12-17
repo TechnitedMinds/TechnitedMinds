@@ -743,3 +743,87 @@ export function drawFounderDossier(ctx: CanvasRenderingContext2D, W: number, H: 
   // Footer link bar
   text(ctx, "github.com/sahuadarsh0   ·   linkedin.com/in/sahuadarsh0   ·   x.com/sahuadarsh0", 76, H - 72, 13, "#c0bdb5", 500, "left", MONO_FONT);
 }
+
+/**
+ * Contact Hardware OLED Module (1120x580) — Sleek built-in motherboard status display
+ * that rises cleanly out of the PCIe x16 slot on the Contact stop while leaving the
+ * central neon-blue "T" CPU chip untouched in front of it!
+ */
+export function drawContactOled(ctx: CanvasRenderingContext2D, W: number, H: number, t: number) {
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#090b10");
+  bg.addColorStop(0.55, "#0d111a");
+  bg.addColorStop(1, "#080a0f");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle neon-blue ambient OLED rim glow
+  const glow = ctx.createRadialGradient(W * 0.72, H * 0.3, 20, W * 0.72, H * 0.3, 360);
+  glow.addColorStop(0, "rgba(18,145,255,0.16)");
+  glow.addColorStop(1, "rgba(9,11,16,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  // Outer hardware bezel frame
+  roundRect(ctx, 32, 28, W - 64, H - 56, 20, "rgba(12,15,22,0.92)", "rgba(56,189,248,0.22)", 1.6);
+
+  // Top telemetry bar
+  ctx.fillStyle = "#34d399";
+  ctx.beginPath();
+  ctx.arc(70, 74, 6, 0, Math.PI * 2);
+  ctx.fill();
+  text(ctx, "TECHNITED MINDS  ·  DIRECT CHANNEL ONLINE", 90, 79, 13, "#93c5fd", 700, "left", MONO_FONT);
+  text(ctx, "TM-IO // READY", W - 66, 79, 12, "#8c8d90", 600, "right", MONO_FONT);
+
+  // Main message
+  text(ctx, "Start a project.", 64, 174, 52, "#f2f1ed", 700);
+  text(ctx, "Mobile apps, desktop tools, and custom web builds.", 64, 218, 20, "#b8b8b4", 400);
+
+  // Live hardware oscilloscope signal line
+  const sx = 64;
+  const sw = W - 128;
+  const sy = 312;
+  roundRect(ctx, sx, sy - 48, sw, 96, 14, "rgba(6,8,12,0.85)", "rgba(255,255,255,0.08)", 1.2);
+
+  // Faint oscilloscope grid
+  ctx.strokeStyle = "rgba(56,189,248,0.08)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(sx + 12, sy);
+  ctx.lineTo(sx + sw - 12, sy);
+  ctx.stroke();
+
+  // Animated clean digital heartbeat pulse trace
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  const pts = 96;
+  for (let i = 0; i <= pts; i++) {
+    const f = i / pts;
+    const x = sx + 16 + f * (sw - 32);
+    const phase = (f * 3.0 - t * 0.45) % 1;
+    const p = phase < 0 ? phase + 1 : phase;
+    let yOff = 0;
+    if (p > 0.42 && p < 0.48) yOff = -Math.sin(((p - 0.42) / 0.06) * Math.PI) * 34;
+    else if (p >= 0.48 && p < 0.53) yOff = Math.sin(((p - 0.48) / 0.05) * Math.PI) * 20;
+    else if (p >= 0.53 && p < 0.58) yOff = -Math.sin(((p - 0.53) / 0.05) * Math.PI) * 10;
+    const y = sy + yOff;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Bottom 3 direct contact spec cards
+  const cards = [
+    ["EMAIL", "hello@technitedminds.com", "#60a5fa"],
+    ["WHATSAPP & CALL", "+91 88172 59080", "#6ee7b7"],
+    ["FOUNDER", "Adarsh Sahu · Lenskart", "#e4c596"],
+  ];
+  cards.forEach(([k, v, col], idx) => {
+    const cx = 64 + idx * 336;
+    const cy = 400;
+    roundRect(ctx, cx, cy, 316, 114, 14, "rgba(255,255,255,0.035)", "rgba(242,241,237,0.1)");
+    text(ctx, k, cx + 22, cy + 38, 11, col, 700, "left", MONO_FONT);
+    text(ctx, v, cx + 22, cy + 78, 17, "#f2f1ed", 600);
+  });
+}
