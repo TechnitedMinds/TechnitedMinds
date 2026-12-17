@@ -14,6 +14,7 @@ import {
   drawWaterBud,
 } from "../keys/canvases";
 import { DOORS, LAST_STOP, LEG, point } from "../keys/timeline";
+import { createCircuitRunner } from "./circuitRunner";
 import { createMotherboardHardware } from "./hardware";
 import { createPcbTextures } from "./pcbTexture";
 import { EM_PULSES, HW_VERT, MIRROR } from "./shaders";
@@ -149,11 +150,14 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   Object.assign(sun.shadow.camera, { left: -66, right: 66, top: 60, bottom: -60, near: 10, far: 200 });
   sc.add(sun);
 
-  /* ---------- procedural matte-black PCB maps & multi-part 3D hardware ---------- */
+  /* ---------- procedural matte-black PCB maps, multi-part 3D hardware & continuous electricity puzzle solver ---------- */
   const { pcbMap, detailMap, dieCX, dieCY, dieHalf, isReservedCell } = createPcbTextures(GW, GH, Y0);
   const { qfpGeo, capGeo, smdGeo, staticGroup, vrmGroup, enclaveGroup, cpuDieGroup, dieEdgeMat, enclaveUniforms } =
     createMotherboardHardware(GW, GH, Y0, dieCX, dieCY, dieHalf, isReservedCell);
   sc.add(staticGroup, vrmGroup, enclaveGroup, cpuDieGroup);
+
+  const runner = createCircuitRunner(GW, GH, Y0, dieCX, dieCY, dieHalf);
+  signal.addEventListener("abort", () => runner.dispose());
 
   /* ---------- physics-accurate PCB electromagnetic & circuit-atom pulse ring buffer ---------- */
   /* Each pulse propagates OUT across the 45°-routed copper traces & silicon atom lattice,
@@ -200,6 +204,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     uPulse: { value: pulseData },
     uPcb: { value: pcbMap },
     uDetail: { value: detailMap },
+    uRunner: { value: runner.texture },
     uCircuit: { value: calm ? 1.0 : 0.0 },
     uComplete: { value: calm ? 1.0 : 0.0 },
     uSurge: { value: 0.0 },
@@ -243,7 +248,7 @@ vPcbUv=uv;`,
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform sampler2D uPcb,uDetail;uniform float uCircuit,uComplete,uSurge,uBusPulse,uScr,uT,uDip,uLock;varying vec3 vWorldP;varying vec2 vBoardXY;varying vec2 vPcbUv;\n" +
+        "#include <common>\nuniform sampler2D uPcb,uDetail,uRunner;uniform float uCircuit,uComplete,uSurge,uBusPulse,uScr,uT,uDip,uLock;varying vec3 vWorldP;varying vec2 vBoardXY;varying vec2 vPcbUv;\n" +
           MIRROR +
           "\n" +
           EM_PULSES,
@@ -351,6 +356,14 @@ vPcbUv=uv;`,
  // Quantized silicon circuit-atom lattice dots shimmer crisply inside the outward+inward EM wavefront!
  float atomMask=(1.-isT*.82)*step(.01,uCircuit);
  totalEmissiveRadiance+=mix(neonCore,pulseHue,.45)*em.y*atomMask*.58;
+
+ // Continuous single-line living electricity puzzle solver gliding across the PCB (independent of click/hover ripples!)
+ ${
+   isDieTop
+     ? ""
+     : `vec3 runE=texture2D(uRunner,vPcbUv).rgb;
+ totalEmissiveRadiance+=runE*(1.95+trE*.75)*step(.05,uCircuit);`
+ }
 
  // Glowing PCIe x16 gold-pin slot line lighting up right as each display deploys out of the connector!
  float slotGlow=exp(-pow((vBoardXY.y-uY0)/.9,2.))*smoothstep(uDs.x*.5+1.8,uDs.x*.5-.8,abs(vBoardXY.x))*uDip;
@@ -500,7 +513,7 @@ vPcbUv=uv;`,
    float e=exp(-abs(d-uLock+.6)*1.1);
    vec3 H=normalize(V+normalize(vec3(-.42,.62,.5)));
    float s=pow(max(dot(N,H),0.),200.);
-   vec3 c=r+vec3(.72,.98,.86)*(s*.55+shEm.y*.38)+uGlow*(e*1.35+louver*.35+shEm.x*.42+.008);
+   vec3 c=r+vec3(.74,.90,1.0)*(s*.55+shEm.y*.38)+uGlow*(e*1.35+louver*.35+shEm.x*.42+.008);
    float f=1.-haze(P.xy);
    gl_FragColor=vec4(c*m*f,m*f*(.11+F*.24+louver*.14));
  }`,
@@ -595,7 +608,7 @@ vPcbUv=uv;`,
   };
 
   /* Flagship screens */
-  const CALIBRE = imageScreen("calibre", 45, [1440, 900], [90, 195, 165], 1.8);
+  const CALIBRE = imageScreen("calibre", 45, [1440, 900], [82, 168, 255], 1.8);
 
   const adrishWorkTex = stillTex("adrish");
   const adrishSplitTex = stillTex("adrish-split");
@@ -604,7 +617,7 @@ vPcbUv=uv;`,
     46,
     [1600, 960],
     () => (adrishShowingSplit ? pics["adrish-split"] : pics["adrish"]),
-    [65, 195, 130],
+    [74, 162, 255],
     1.9,
     tall ? [0.03, 0, 0.94, 1] : FULL,
   );
@@ -1201,7 +1214,6 @@ vPcbUv=uv;`,
 
   let first = true;
   let last = performance.now();
-  let tick = 0;
   let slow = 0;
   let frames = 0;
   const sway = [0, 0];
@@ -1220,17 +1232,17 @@ vPcbUv=uv;`,
   let wasLocked = false;
   let wasEnclaveOpen = false;
 
-  /* Neon-blue flagship logo palette + tasteful per-section hardware energy accents */
+  /* Cohesive Technited Minds neon-blue / sapphire / electric-indigo palette (ZERO green waves!) */
   const GLOW: Record<number, [number, number, number]> = {
-    0: [0.06, 0.56, 1.0], // Hero: authentic neon blue matching logo.png
-    1: [0.14, 0.72, 0.64], // Calibre: studio teal
-    2: [0.1, 0.78, 0.48], // Adrish: stealth emerald
-    3: [0.46, 0.44, 0.94], // CardVault: deep encrypted indigo
-    4: [0.78, 0.6, 0.36], // Audio Amigos: warm studio amber
-    5: [0.18, 0.62, 0.96], // More work: subtle PCB electric blue
-    6: [0.12, 0.66, 1.0], // Contact: neon blue HELLO
+    0: [0.04, 0.56, 1.0], // Hero: authentic neon blue matching logo.png
+    1: [0.06, 0.62, 1.0], // Calibre: crisp electric blue
+    2: [0.08, 0.56, 1.0], // Adrish: stealth sapphire blue
+    3: [0.28, 0.48, 1.0], // CardVault: deep encrypted indigo-blue
+    4: [0.16, 0.6, 1.0], // Audio Amigos: electric studio blue
+    5: [0.08, 0.6, 1.0], // More work: PCB neon blue
+    6: [0.04, 0.58, 1.0], // Contact: authentic neon blue
   };
-  const glowNow: [number, number, number] = [0.06, 0.56, 1.0];
+  const glowNow: [number, number, number] = [0.04, 0.56, 1.0];
 
   const flag = (id: string, on: boolean) => $(id)?.setAttribute("aria-hidden", on ? "false" : "true");
   const ease = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -1405,22 +1417,15 @@ vPcbUv=uv;`,
     u.uLum.value = now_ ? riseNow * now_.gain : 0;
     u.uDip.value = now_ ? ss(0.05, 0.5, riseNow) : 0;
 
-    /* Clean periodic hardware clock-sync EM circuit-atom pulses (outward TX -> inward RX reflection) */
-    if ((now_ === CALIBRE || now_ === AUDIO || now_ === CONTACT) && riseNow > 0.78 && !calm && (voice -= dt) < 0) {
-      if (now_ === CONTACT) {
-        voice = 2.5;
-        emitPulse(dieCX, dieCY, 0.78, 2.15);
-      } else {
-        voice = now_ === AUDIO ? 1.85 : 2.15;
-        emitPulse(0, Y0 - 2.2, 0.68, 1.75);
-      }
+    /* Clean periodic hardware clock-sync EM circuit-atom pulses on Contact (other sections use the continuous electricity solver!) */
+    if (now_ === CONTACT && riseNow > 0.78 && !calm && (voice -= dt) < 0) {
+      voice = 2.8;
+      emitPulse(dieCX, dieCY, 0.72, 2.15);
     }
 
-    if (now_ === ADRISH && riseNow > 0.7 && !calm && !locked() && (tick += dt) > 1.35) {
-      tick = 0;
-      const x = (Math.random() - 0.5) * 24;
-      const y = Y0 - 5 - Math.random() * 14;
-      emitPulse(x, y, 0.62, 1.5);
+    /* Advance continuous single-line PCB electricity puzzle solver (always moving across the circuit board!) */
+    if (!calm) {
+      runner.update(dt, U.uComplete.value * (1 - lockNow * 0.35));
     }
 
     flag("calibre-0", calibreTimer < 3.0);
