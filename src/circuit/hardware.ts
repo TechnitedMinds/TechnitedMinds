@@ -163,6 +163,11 @@ export interface MotherboardHardware {
   capGeo: T.InstancedBufferGeometry;
   smdGeo: T.InstancedBufferGeometry;
   staticGroup: T.Group;
+  vrmGroup: T.Group;
+  enclaveGroup: T.Group;
+  cpuDieGroup: T.Group;
+  dieEdgeMat: T.MeshStandardMaterial;
+  enclaveUniforms: { uT: { value: number }; uScr: { value: number }; uGlow: { value: T.Vector3 } };
 }
 
 export function createMotherboardHardware(
@@ -333,24 +338,23 @@ export function createMotherboardHardware(
   });
   staticGroup.add(cpuGroup);
 
-  // B. Slotted Anodized Aluminum VRM Heatsink Fin Block (Left of CPU Socket — iconic real motherboard detail!)
-  const hsGroup = new T.Group();
-  hsGroup.position.set(dieCX - dieHalf - 9.2, dieCY, 0);
+  // B. Slotted Anodized Aluminum VRM Heatsink Fin Block (separate group so it elevates cleanly in CAD exploded-view!)
+  const vrmGroup = new T.Group();
+  vrmGroup.position.set(dieCX - dieHalf - 9.2, dieCY, 0);
   const hsBase = new T.Mesh(new T.BoxGeometry(4.6, 26.0, 0.85), gunmetalMat);
   hsBase.position.set(0, 0, 0.425);
   hsBase.castShadow = hsBase.receiveShadow = true;
-  hsGroup.add(hsBase);
+  vrmGroup.add(hsBase);
   for (let i = -8; i <= 8; i++) {
     const fin = new T.Mesh(new T.BoxGeometry(4.5, 0.55, 1.45), gunmetalMat);
     fin.position.set(0, i * 1.48, 1.15);
     fin.castShadow = fin.receiveShadow = true;
-    hsGroup.add(fin);
+    vrmGroup.add(fin);
   }
   // Subtle brushed aluminum accent ridge along top of heatsink
   const ridge = new T.Mesh(new T.BoxGeometry(0.45, 25.4, 0.2), silverSteelMat);
   ridge.position.set(1.7, 0, 1.92);
-  hsGroup.add(ridge);
-  staticGroup.add(hsGroup);
+  vrmGroup.add(ridge);
 
   // C. Physical 3D PCIe x16 Slot Connector right at y = y0 (where every 3D project screen emerges!)
   const pcieGroup = new T.Group();
@@ -379,10 +383,181 @@ export function createMotherboardHardware(
   pcieGroup.add(frontWall, backWall, armorFront, armorBack, capL, capR, goldStrip);
   staticGroup.add(pcieGroup);
 
+  // D. 3D Movable Silicon "T" CPU Die Body (machined dark silicon-titanium substrate + glowing chamfer + gold LGA underside)
+  // Top glowing "T" silicon surface is mounted onto this group in scene.ts with exact world-matched UVs!
+  const cpuDieGroup = new T.Group();
+  cpuDieGroup.position.set(dieCX, dieCY, 0);
+  const dieSide = dieHalf * 2 - 0.18; // 31.42 — seats seamlessly flush inside the steel retention socket
+  const dieBody = new T.Mesh(new T.BoxGeometry(dieSide - 0.12, dieSide - 0.12, 1.12), gunmetalMat);
+  dieBody.position.set(0, 0, -0.57);
+  dieBody.castShadow = true;
+  const dieEdgeMat = new T.MeshStandardMaterial({
+    color: "#1b2844",
+    emissive: "#2f7cff",
+    emissiveIntensity: 0.0,
+    metalness: 0.85,
+    roughness: 0.22,
+  });
+  const dieEdge = new T.Mesh(new T.BoxGeometry(dieSide + 0.04, dieSide + 0.04, 0.16), dieEdgeMat);
+  dieEdge.position.set(0, 0, -0.34);
+  const lgaUnderside = new T.Mesh(new T.PlaneGeometry(dieSide - 1.4, dieSide - 1.4), goldMat);
+  lgaUnderside.rotation.x = Math.PI;
+  lgaUnderside.position.set(0, 0, -1.14);
+  cpuDieGroup.add(dieBody, dieEdge, lgaUnderside);
+
+  // E. Recessed 3D Hardware Enclave Vault Chamber (revealed directly inside the CPU socket when the Silicon Die lifts!)
+  const enclaveGroup = new T.Group();
+  enclaveGroup.position.set(dieCX, dieCY, 0);
+  enclaveGroup.visible = false;
+
+  const enclaveUniforms = {
+    uT: { value: 0 },
+    uScr: { value: 0 },
+    uGlow: { value: new T.Vector3(0.42, 0.48, 1.0) },
+  };
+
+  const pitW = dieHalf * 2 - 0.12; // 31.48
+  const pitDepth = 11.5;
+  const pitWallMat = new T.MeshStandardMaterial({
+    color: "#090c14",
+    metalness: 0.78,
+    roughness: 0.36,
+    envMapIntensity: 0.8,
+  });
+  // 4 armored recessed pit walls descending from z = 0 to z = -11.5
+  const addPitWall = (w: number, h: number, x: number, y: number) => {
+    const m = new T.Mesh(new T.BoxGeometry(w, h, pitDepth), pitWallMat);
+    m.position.set(x, y, -pitDepth * 0.5);
+    enclaveGroup.add(m);
+  };
+  addPitWall(pitW + 0.8, 0.55, 0, pitW * 0.5 + 0.2);
+  addPitWall(pitW + 0.8, 0.55, 0, -pitW * 0.5 - 0.2);
+  addPitWall(0.55, pitW + 0.8, -pitW * 0.5 - 0.2, 0);
+  addPitWall(0.55, pitW + 0.8, pitW * 0.5 + 0.2, 0);
+
+  // 3 stepped recessed metallic gold/indigo contact-bus shelves descending inside the socket chamber
+  const shelfGlowMat = new T.MeshBasicMaterial({ color: "#4e8eff" });
+  [-2.2, -5.0, -7.8].forEach((zLvl, idx) => {
+    const inset = 0.45 + idx * 0.45;
+    const sw = pitW - inset * 2;
+    const mat = idx === 0 ? goldMat : shelfGlowMat;
+    const thick = idx === 0 ? 0.36 : 0.14;
+    const hBar = new T.BoxGeometry(sw, thick, 0.22);
+    const vBar = new T.BoxGeometry(thick, sw, 0.22);
+    const t = new T.Mesh(hBar, mat);
+    t.position.set(0, sw * 0.5, zLvl);
+    const b = new T.Mesh(hBar, mat);
+    b.position.set(0, -sw * 0.5, zLvl);
+    const l = new T.Mesh(vBar, mat);
+    l.position.set(-sw * 0.5, 0, zLvl);
+    const r = new T.Mesh(vBar, mat);
+    r.position.set(sw * 0.5, 0, zLvl);
+    enclaveGroup.add(t, b, l, r);
+  });
+
+  // Glowing encrypted AES-256 Hardware Enclave Silicon Core Floor at bottom of pit (z = -11.2)
+  const enclaveFloorMat = new T.ShaderMaterial({
+    uniforms: enclaveUniforms,
+    vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: `varying vec2 vUv;uniform float uT,uScr;uniform vec3 uGlow;
+ void main(){
+   vec2 p=(vUv-.5)*2.;
+   float r=length(p);
+   float boxD=max(abs(p.x),abs(p.y));
+   // Fine gold/indigo LGA contact pin matrix across the vault floor
+   vec2 grid=fract(vUv*24.)-.5;
+   float pinDot=smoothstep(.24,.08,length(grid))*smoothstep(.98,.65,boxD);
+   // Concentric rotating AES-256 encrypted security rings + 8 radial bus spokes
+   float a=atan(p.y,p.x+1e-5);
+   float ring1=exp(-abs(r-.30)*36.)*(.65+.35*sin(a*6.+uT*2.6));
+   float ring2=exp(-abs(r-.56)*28.)*(.6+.4*sin(a*8.-uT*1.9));
+   float ring3=exp(-abs(boxD-.78)*26.);
+   float spoke=pow(max(abs(cos(a*4.)),1e-4),28.)*smoothstep(.22,.82,r)*(1.-smoothstep(.80,.95,boxD));
+   float core=exp(-r*r*10.5)*1.65;
+   vec3 indigo=mix(vec3(.22,.46,1.0),uGlow,.55);
+   vec3 cyan=vec3(.32,.86,1.0);
+   vec3 gold=vec3(.92,.72,.30);
+   vec3 col=vec3(.010,.015,.030);
+   col+=gold*pinDot*.34;
+   col+=indigo*(ring2*1.45+ring3*1.25+spoke*.85);
+   col+=cyan*(ring1*1.85+core*1.55);
+   gl_FragColor=vec4(col*smoothstep(0.,.30,uScr),1.);
+ }`,
+  });
+  const enclaveFloor = new T.Mesh(new T.PlaneGeometry(pitW, pitW), enclaveFloorMat);
+  enclaveFloor.position.set(0, 0, -pitDepth + 0.3);
+  enclaveGroup.add(enclaveFloor);
+
+  // 4 precision vertical laser-alignment guide rails at the 4 socket corners (guides the levitating CPU Die cleanly!)
+  const guideRailMat = new T.MeshBasicMaterial({
+    color: "#3aa6ff",
+    transparent: true,
+    opacity: 0.55,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+  const guideGeo = new T.BoxGeometry(0.16, 0.16, 13.5);
+  const gOff = pitW * 0.5 - 0.55;
+  [
+    [-gOff, gOff],
+    [gOff, gOff],
+    [-gOff, -gOff],
+    [gOff, -gOff],
+  ].forEach(([gx, gy]) => {
+    const rail = new T.Mesh(guideGeo, guideRailMat);
+    rail.position.set(gx, gy, 3.2);
+    enclaveGroup.add(rail);
+  });
+
+  // 4 upward volumetric light-curtain shafts rising cleanly from the 4 socket edges (occluded by the hovering 3D CPU Die!)
+  const beamMat = new T.ShaderMaterial({
+    uniforms: enclaveUniforms,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    blending: T.AdditiveBlending,
+    vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: `varying vec2 vUv;uniform float uT,uScr;uniform vec3 uGlow;
+ void main(){
+   float uy=clamp(vUv.y,0.,1.);
+   float ux=clamp(vUv.x,0.,1.);
+   // Smooth horizontal fade at corners + bright energy rising from socket lip fading softly above hovering CPU die
+   float hFade=smoothstep(0.,.14,ux)*smoothstep(1.,.86,ux);
+   float invY=max(1.-uy,1e-4);
+   float vFade=smoothstep(0.,.18,uy)*pow(invY,1.55);
+   float rays=.72+.28*sin(ux*38.+uT*1.4)*cos(ux*19.-uT*.9);
+   vec3 col=mix(vec3(.24,.50,1.0),uGlow,.45)+vec3(.14,.32,.46)*pow(invY,2.1);
+   float a=hFade*vFade*rays*smoothstep(.04,.55,uScr)*.52;
+   gl_FragColor=vec4(col*a,1.);
+ }`,
+  });
+  const beamH = 15.5;
+  const beamW = pitW - 0.5;
+  const beamGeo = new T.PlaneGeometry(beamW, beamH);
+  const addBeam = (x: number, y: number, rz: number, tiltX: number) => {
+    const g = new T.Group();
+    g.position.set(x, y, -7.8 + beamH * 0.5);
+    g.rotation.z = rz;
+    const m = new T.Mesh(beamGeo, beamMat);
+    m.rotation.x = Math.PI / 2 + tiltX;
+    g.add(m);
+    enclaveGroup.add(g);
+  };
+  const bOff = pitW * 0.5 - 0.35;
+  addBeam(0, bOff, 0, -0.07);
+  addBeam(0, -bOff, Math.PI, -0.07);
+  addBeam(bOff, 0, -Math.PI / 2, -0.07);
+  addBeam(-bOff, 0, Math.PI / 2, -0.07);
+
   return {
     qfpGeo: makeInstancedHardware(makeQfpBase(), qCells, qScales, qRots, qRnds, qLift),
     capGeo: makeInstancedHardware(makeCapacitorBase(), cCells, cScales, cRots, cRnds, cLift),
     smdGeo: makeInstancedHardware(makeSmdBase(), sCells, sScales, sRots, sRnds, sLift),
     staticGroup,
+    vrmGroup,
+    enclaveGroup,
+    cpuDieGroup,
+    dieEdgeMat,
+    enclaveUniforms,
   };
 }

@@ -49,15 +49,16 @@ export const LEG: [number, [number, number][]][] = [
       [1, 2.64],
     ],
   ],
-  // 3 -> 4: Adrish Stealth (CINEMATIC BOOM + Key Scatter) to CardVault (Locked)
+  // 3 -> 4: Adrish Stealth (3D CPU Die Hardware Enclave Vault Opening) to CardVault (Locked)
   [
-    1.35,
+    1.6,
     [
       [0, 2.64],
-      [0.05, 2.86],
-      [0.2, 2.94],
-      [0.44, 3.0],
-      [0.68, 3.14],
+      [0.08, 2.86],
+      [0.24, 2.95],
+      [0.44, 2.995],
+      [0.58, 3.015],
+      [0.78, 3.15],
       [1, 3.22],
     ],
   ],

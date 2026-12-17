@@ -151,16 +151,9 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
 
   /* ---------- procedural matte-black PCB maps & multi-part 3D hardware ---------- */
   const { pcbMap, detailMap, dieCX, dieCY, dieHalf, isReservedCell } = createPcbTextures(GW, GH, Y0);
-  const { qfpGeo, capGeo, smdGeo, staticGroup } = createMotherboardHardware(
-    GW,
-    GH,
-    Y0,
-    dieCX,
-    dieCY,
-    dieHalf,
-    isReservedCell,
-  );
-  sc.add(staticGroup);
+  const { qfpGeo, capGeo, smdGeo, staticGroup, vrmGroup, enclaveGroup, cpuDieGroup, dieEdgeMat, enclaveUniforms } =
+    createMotherboardHardware(GW, GH, Y0, dieCX, dieCY, dieHalf, isReservedCell);
+  sc.add(staticGroup, vrmGroup, enclaveGroup, cpuDieGroup);
 
   /* ---------- physics-accurate PCB electromagnetic & circuit-atom pulse ring buffer ---------- */
   /* Each pulse propagates OUT across the 45°-routed copper traces & silicon atom lattice,
@@ -230,34 +223,35 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     uFar: { value: 0 },
   };
 
-  /* ---------- LAYER A: DEEP PITCH-BLACK MATTE PCB SUBSTRATE + NEON-BLUE "T" SILICON DIE ---------- */
-  const boardGeo = new T.PlaneGeometry(GW, GH, 1, 1);
-  const boardMat = new T.MeshStandardMaterial({
-    color: "#ffffff",
-    roughness: 0.52,
-    metalness: 0.14,
-    envMapIntensity: 0.65,
-  });
-
-  boardMat.onBeforeCompile = (s) => {
+  /* ---------- LAYER A: DEEP PITCH-BLACK MATTE PCB SUBSTRATE (with real CPU Socket cutout!) ---------- */
+  const buildPcbShader = (isDieTop: boolean) => (s: T.WebGLProgramParametersWithUniforms) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vWorldP;varying vec2 vPcbUv;")
+      .replace("#include <common>", "#include <common>\nuniform vec2 uG;varying vec3 vWorldP;varying vec2 vBoardXY;varying vec2 vPcbUv;")
       .replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nvWorldP=(modelMatrix*vec4(transformed,1.)).xyz;vPcbUv=uv;",
+        isDieTop
+          ? `#include <begin_vertex>
+vWorldP=(modelMatrix*vec4(transformed,1.)).xyz;
+vBoardXY=position.xy+vec2(2.0,-4.5);
+vPcbUv=vBoardXY/uG+.5;`
+          : `#include <begin_vertex>
+vWorldP=(modelMatrix*vec4(transformed,1.)).xyz;
+vBoardXY=vWorldP.xy;
+vPcbUv=uv;`,
       );
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform sampler2D uPcb,uDetail;uniform float uCircuit,uComplete,uSurge,uBusPulse,uT,uDip,uLock;varying vec3 vWorldP;varying vec2 vPcbUv;\n" +
+        "#include <common>\nuniform sampler2D uPcb,uDetail;uniform float uCircuit,uComplete,uSurge,uBusPulse,uScr,uT,uDip,uLock;varying vec3 vWorldP;varying vec2 vBoardXY;varying vec2 vPcbUv;\n" +
           MIRROR +
           "\n" +
           EM_PULSES,
       )
       .replace(
         "#include <color_fragment>",
-        `vec4 pcb=texture2D(uPcb,vPcbUv);
+        `${isDieTop ? "" : "if(step(abs(vBoardXY.x-2.0),15.62)*step(abs(vBoardXY.y+4.5),15.62)>.5)discard;"}
+ vec4 pcb=texture2D(uPcb,vPcbUv);
  vec4 det=texture2D(uDetail,vPcbUv);
  float tr=pcb.r;
  float silk=det.r;
@@ -265,7 +259,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
  float weave=det.b;
 
  // True deep pitch-black FR-4 matte solder mask & even darker glossy silicon die inside CPU socket
- float inDie=step(abs(vWorldP.x-2.0),15.9)*step(abs(vWorldP.y+4.5),15.9);
+ float inDie=${isDieTop ? "1.0" : "step(abs(vBoardXY.x-2.0),15.9)*step(abs(vBoardXY.y+4.5),15.9)"};
  vec3 fr4Black=vec3(.0045,.0052,.0065)+vec3(.003,.0035,.0042)*weave;
  vec3 siliconDie=vec3(.0018,.0024,.0038);
  vec3 base=mix(fr4Black,siliconDie,inDie);
@@ -287,7 +281,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
         "#include <roughnessmap_fragment>",
         `float trR=texture2D(uPcb,vPcbUv).r;
  float gldR=texture2D(uDetail,vPcbUv).g;
- float inDieR=step(abs(vWorldP.x-2.0),15.9)*step(abs(vWorldP.y+4.5),15.9);
+ float inDieR=${isDieTop ? "1.0" : "step(abs(vBoardXY.x-2.0),15.9)*step(abs(vBoardXY.y+4.5),15.9)"};
  float roughnessFactor=mix(mix(.62,.20,inDieR),.24,max(trR,gldR));`,
       )
       .replace(
@@ -304,7 +298,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
  float reg=pcbE.b;
  float isT=smoothstep(.75,.95,reg);
  float isBus=smoothstep(.35,.65,reg)*(1.-isT);
- float L=1.-smoothstep(uLock-2.5,uLock,length(vWorldP.xy-vec2(0.,uY0)));L*=step(.01,uLock);
+ float L=1.-smoothstep(uLock-2.5,uLock,length(vBoardXY-vec2(0.,uY0)));L*=step(.01,uLock);
 
  // Starts 100% disabled/non-glowing at uCircuit = 0 -> progressively completes trace-by-trace!
  float litOn=smoothstep(ord-.022,ord+.022,uCircuit)*step(.005,uCircuit);
@@ -323,26 +317,35 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
  vec3 traceCol=mix(outerColor,tColor,isT);
 
  // Radial completion surge expanding out from the central T chip once the entire circuit closes
- float distDie=length(vWorldP.xy-vec2(2.0,-4.5));
+ float distDie=length(vBoardXY-vec2(2.0,-4.5));
  float surgeRing=uSurge*exp(-abs(distDie-uSurge*46.)*.22)*1.9;
 
  // Scroll-triggered high-speed data-bus pulse racing from central T chip -> PCIe x16 connector!
- float busProgress=clamp((vWorldP.y-( -4.5 + 16.0 ))/(uY0-(-4.5+16.0)),0.,1.);
+ float busProgress=clamp((vBoardXY.y-(-4.5+16.0))/(uY0-(-4.5+16.0)),0.,1.);
  float busWave=isBus*exp(-abs(busProgress-uBusPulse)*11.)*step(.01,uBusPulse)*(1.-step(.99,uBusPulse))*2.6;
 
  float baseLum=mix(.14,.42,isBus);
- baseLum=mix(baseLum,1.75,isT);
+ baseLum=mix(baseLum,1.75+uScr*.45,isT);
  float steady=(baseLum*(.55+.45*uComplete)+packet*mix(.25,.70,isT)+headSpark*2.4+surgeRing+busWave)*litOn;
 
- // Central T logo stays 100% intact and glowing on every stop (never overwritten by text!)
+ // Central T logo stays 100% intact and glowing on every stop (and rides rigidly atop the 3D lifting CPU die!)
  totalEmissiveRadiance+=traceCol*trE*steady;
 
  // Smooth soft neon-blue glow under the completed T on pitch-black silicon (zero hard circular boundary!)
  float dieRadial=exp(-distDie*.15)*smoothstep(15.5,3.5,distDie)*uComplete;
- totalEmissiveRadiance+=neonDeep*dieRadial*.24;
+ totalEmissiveRadiance+=neonDeep*dieRadial*(.24+uScr*.18);
+
+ // Illuminated indigo-cyan lip glow around the open CPU socket perimeter during Hardware Enclave transition
+ ${
+   isDieTop
+     ? ""
+     : `float rimDist=abs(max(abs(vBoardXY.x-2.0),abs(vBoardXY.y+4.5))-15.75);
+ float socketRim=exp(-rimDist*1.05)*uScr;
+ totalEmissiveRadiance+=mix(vec3(.24,.52,1.0),uGlow,.55)*socketRim*1.15;`
+ }
 
  // Physics-accurate PCB circuit-atom EM waves: propagate OUT along 45-deg traces & atom lattice, then reflect BACK IN!
- vec2 em=emWave(vWorldP.xy)*(1.-L);
+ vec2 em=emWave(vBoardXY)*(1.-L);
  vec3 pulseHue=mix(neonElectric,uGlow,.5)+vec3(.18,.26,.34);
  totalEmissiveRadiance+=pulseHue*em.x*trE*litOn*1.35;
  // Quantized silicon circuit-atom lattice dots shimmer crisply inside the outward+inward EM wavefront!
@@ -350,7 +353,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
  totalEmissiveRadiance+=mix(neonCore,pulseHue,.45)*em.y*atomMask*.58;
 
  // Glowing PCIe x16 gold-pin slot line lighting up right as each display deploys out of the connector!
- float slotGlow=exp(-pow((vWorldP.y-uY0)/.9,2.))*smoothstep(uDs.x*.5+1.8,uDs.x*.5-.8,abs(vWorldP.x))*uDip;
+ float slotGlow=exp(-pow((vBoardXY.y-uY0)/.9,2.))*smoothstep(uDs.x*.5+1.8,uDs.x*.5-.8,abs(vBoardXY.x))*uDip;
  totalEmissiveRadiance+=(mix(neonElectric,uGlow,.6)*1.5+vec3(.25))*slotGlow;
 
  // Real-time display reflections across the dark glossy silicon die & matte-black PCB
@@ -368,12 +371,36 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
    totalEmissiveRadiance+=mirror(vWorldP,N,V,.82)*F*mix(.38,.95,trE);
  }`,
       )
-      .replace("#include <dithering_fragment>", "gl_FragColor.rgb=mix(gl_FragColor.rgb,uBg,haze(vWorldP.xy));");
+      .replace("#include <dithering_fragment>", "gl_FragColor.rgb=mix(gl_FragColor.rgb,uBg,haze(vBoardXY));");
   };
+
+  const boardGeo = new T.PlaneGeometry(GW, GH, 1, 1);
+  const boardMat = new T.MeshStandardMaterial({
+    color: "#ffffff",
+    roughness: 0.52,
+    metalness: 0.14,
+    envMapIntensity: 0.65,
+  });
+  boardMat.customProgramCacheKey = () => "pcb-board-v2";
+  boardMat.onBeforeCompile = buildPcbShader(false);
 
   const board = new T.Mesh(boardGeo, boardMat);
   board.receiveShadow = true;
   sc.add(board);
+
+  /* Mount pixel-identical Silicon "T" Die surface directly atop the 3D movable cpuDieGroup! */
+  const dieTopMat = new T.MeshStandardMaterial({
+    color: "#ffffff",
+    roughness: 0.24,
+    metalness: 0.2,
+    envMapIntensity: 0.65,
+  });
+  dieTopMat.customProgramCacheKey = () => "pcb-die-top-v2";
+  dieTopMat.onBeforeCompile = buildPcbShader(true);
+  const dieTopMesh = new T.Mesh(new T.PlaneGeometry(dieHalf * 2 - 0.18, dieHalf * 2 - 0.18), dieTopMat);
+  dieTopMesh.position.set(0, 0, 0.02);
+  dieTopMesh.receiveShadow = true;
+  cpuDieGroup.add(dieTopMesh);
 
   /* ---------- LAYER B: SHARED MULTI-PART HARDWARE SHADER (Dark Epoxy Body + Brushed Silver Metal Pins/Caps!) ---------- */
   const hwMat = new T.MeshStandardMaterial({
@@ -443,24 +470,9 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     sc.add(mesh);
   });
 
-  /* Subtle neon-blue power-plane glow beneath elevated CAD hardware during Adrish -> CardVault transition */
-  const door = new T.Mesh(
-    new T.PlaneGeometry(SW, SH),
-    new T.ShaderMaterial({
-      uniforms: { a: U.uScr, c: U.uGlow },
-      transparent: true,
-      depthWrite: false,
-      blending: T.AdditiveBlending,
-      vertexShader: "varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader:
-        "varying vec2 v;uniform float a;uniform vec3 c;void main(){vec2 p=(v-vec2(.5,.56))*vec2(1.3,1.);float d=length(p);vec3 k=mix(c*1.4+vec3(.3,.75,1.),c*1.0,smoothstep(.02,.28,d));k=mix(k,vec3(0.),smoothstep(.16,.62,d));gl_FragColor=vec4(k*smoothstep(0.,.3,a),1.);}",
-    }),
-  );
-  door.position.z = 0.08;
-  sc.add(door);
-
-  const lamp = new T.PointLight("#22a8ff", 0, 90, 1.5);
-  lamp.position.set(0, 0, 4);
+  /* Enclave internal chamber illumination (lives deep inside the open CPU socket cavity!) */
+  const lamp = new T.PointLight("#3e7aff", 0, 82, 1.6);
+  lamp.position.set(dieCX, dieCY, -2.5);
   sc.add(lamp);
 
   /* Adrish rigid optical micro-louvered privacy shield (armored glass — zero liquid wobble!) */
@@ -980,8 +992,8 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       s.scr = ss(0.88, 1, p);
     } else if (i === 3) {
       s.show = VAULT;
-      s.rise = ss(0.04, 0.18, p) * (1 - ss(0.9, 1, p));
-      s.scr = 1 - ss(0.02, 0.16, p);
+      s.rise = ss(0.08, 0.2, p) * (1 - ss(0.9, 1, p));
+      s.scr = 1 - ss(0.03, 0.16, p);
       const autoStep = p < 0.35 ? 0 : p < 0.56 ? 1 : 2;
       s.vaultStep = Math.max(vaultHand, autoStep);
     } else if (i === 4) {
@@ -1206,6 +1218,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   let voice = 0;
   let lastVaultStep = -1;
   let wasLocked = false;
+  let wasEnclaveOpen = false;
 
   /* Neon-blue flagship logo palette + tasteful per-section hardware energy accents */
   const GLOW: Record<number, [number, number, number]> = {
@@ -1422,12 +1435,33 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     const veil = $("veil");
     if (veil) veil.style.opacity = String(mix(0.66, 1, s.low));
 
-    u.uScr.value = s.scr * 1.02;
-    door.visible = s.scr > 0.01;
-    lamp.intensity = s.scr * 880;
+    const scrEase = s.scr * s.scr * (3 - 2 * s.scr);
+    u.uScr.value = scrEase;
+    enclaveGroup.visible = s.scr > 0.004;
+    enclaveUniforms.uT.value = u.uT.value;
+    enclaveUniforms.uScr.value = scrEase;
+    enclaveUniforms.uGlow.value.copy(u.uGlow.value);
+
+    /* Physical 3D Silicon "T" CPU Die levitates high & tilts face-on, exposing the deep glowing AES-256 Enclave Vault below! */
+    const dieFloat = scrEase > 0.01 ? Math.sin(u.uT.value * 2.4) * 0.24 * scrEase : 0;
+    cpuDieGroup.position.set(dieCX, dieCY + scrEase * 5.2, scrEase * 12.6 + dieFloat);
+    cpuDieGroup.rotation.set(scrEase * 0.17, scrEase * 0.03, 0);
+    dieEdgeMat.emissiveIntensity = scrEase * 2.6;
+
+    /* Synchronized CAD exploded-view elevation of the flanking VRM heatsink fin block */
+    vrmGroup.position.set(dieCX - dieHalf - 9.2 - scrEase * 1.8, dieCY, scrEase * 4.6);
+
+    /* Trigger crisp electromagnetic circuit-atom pulses on Hardware Enclave unlatch & precision re-dock */
+    const enclaveOpen = s.scr > 0.58;
+    if (enclaveOpen !== wasEnclaveOpen) {
+      wasEnclaveOpen = enclaveOpen;
+      emitPulse(dieCX, dieCY, enclaveOpen ? 1.3 : 1.05, enclaveOpen ? 1.9 : 1.6);
+    }
+
+    lamp.intensity = scrEase * 360;
     u.uLock.value = lockNow * 96;
     glass.visible = lockNow > 0.004;
-    u.uFar.value = s.low;
+    u.uFar.value = s.low * (1 - scrEase * 0.85);
 
     const G = GLOW[sec] || GLOW[0];
     for (let k = 0; k < 3; k++) glowNow[k] = ease(glowNow[k], G[k], K(4));
@@ -1436,9 +1470,10 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     if (!calm) u.uT.value += dt;
 
     /* Deep pitch-black PCB lighting balance */
-    boardMat.envMapIntensity = mix(0.62, 0.28, s.low);
-    hwMat.envMapIntensity = mix(0.95, 0.42, s.low);
-    sun.intensity = mix(1.65, 0.75, s.low) + s.scr * 1.0;
+    boardMat.envMapIntensity = mix(0.62, 0.28, s.low) + scrEase * 0.22;
+    dieTopMat.envMapIntensity = mix(0.65, 0.34, s.low) + scrEase * 0.3;
+    hwMat.envMapIntensity = mix(0.95, 0.42, s.low) + scrEase * 0.35;
+    sun.intensity = mix(1.65, 0.75, s.low) + scrEase * 0.75;
     u.uBg.value.set(0.0012, 0.0015, 0.0022);
     sky.setRGB(0.0012, 0.0015, 0.0022);
 
@@ -1471,15 +1506,15 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
       }
     }
 
-    /* Weighted, cinematic hardware camera crane */
+    /* Weighted, cinematic hardware camera crane (swoops smoothly over open CPU Hardware Enclave on Adrish -> CardVault!) */
     const hi = cur > 4.5 ? TOP.end : TOP.hero;
     const lo = LOW(now_ || want);
     const e = ss(0, 1, s.low);
     const c = hi.map((v, k) => mix(v, lo[k], e));
     c[5] -= Math.sin(e * Math.PI) * (tall ? 3 : 6);
-    if (s.scr) {
-      c[3] -= s.scr * (tall ? 0 : 5);
-      c[5] += s.scr * 5;
+    if (scrEase > 0.002) {
+      const enclaveView = tall ? [dieCX, dieCY + 2.5, 2.0, 124, 0, 38] : [dieCX - 4.5, dieCY + 3.2, 3.2, 104, -5, 34];
+      for (let k = 0; k < 6; k++) c[k] = mix(c[k], enclaveView[k], scrEase);
     }
     camNow = camNow && !first ? camNow.map((v, k) => ease(v, c[k], K(7.5))) : c;
 
@@ -1504,13 +1539,13 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
     );
     cam.lookAt(q[0], q[1], q[2]);
 
-    lens.uniforms.f.value = mix(0.5, 0.68, s.low) * (tall ? 0.55 : 1);
-    lens.uniforms.lo.value = s.low;
+    lens.uniforms.f.value = mix(0.5, 0.68, s.low) * (tall ? 0.55 : 1) * (1 - scrEase * 0.45);
+    lens.uniforms.lo.value = s.low * (1 - scrEase * 0.65);
     lens.uniforms.t.value = calm ? 0 : (n % 1000) / 1000;
-    bloom.strength = mix(0.52, 0.24, s.low);
-    v3.set(0, 2, 0.2).project(cam);
+    bloom.strength = mix(0.52, 0.24, s.low) + scrEase * 0.24;
+    v3.set(dieCX, dieCY, -1.8).project(cam);
     lens.uniforms.gp.value.set(v3.x * 0.5 + 0.5, v3.y * 0.5 + 0.5);
-    lens.uniforms.ga.value = ss(0.1, 0.7, s.scr);
+    lens.uniforms.ga.value = ss(0.14, 0.85, scrEase) * 0.56;
 
     comp.render();
     first = false;

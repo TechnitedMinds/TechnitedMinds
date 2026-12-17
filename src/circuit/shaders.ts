@@ -56,19 +56,25 @@ uniform float uScr,uT,uCircuit;uniform vec2 uG,uS;
 varying vec3 vP,vN;varying vec2 vCell;varying float vPart,vLz,vJit,vAir,vOn;
 vec3 kP,kN;
 void hw(){
-  vec2 c=aCell,hs=uS*.5;
-  float inZone=step(abs(c.x),hs.x)*step(abs(c.y),hs.y);
-  vec2 g=(c+hs)/uS;
+  vec2 c=aCell;
+  vec2 dVec=c-vec2(2.0,-4.5);
+  float dist=length(dVec);
 
-  // Clean vertical CAD hardware exploded-view elevation (rigid, zero tumbling)
+  // Concentric precision CAD exploded-view radiating cleanly around the central CPU Enclave socket
   float liftMix=0.;
-  if(inZone>.5&&uScr>0.){
-    float o=((1.-g.y)*.65+abs(g.x-.5)*.35)*.55+aRnd.w*.08;
-    liftMix=clamp((uScr-(.62-o))/.38,0.,1.);
+  vec2 radPush=vec2(0.);
+  if(uScr>0.001&&dist<46.){
+    float ringNorm=clamp((dist-15.5)/30.5,0.,1.);
+    // Inner chips (VRM caps, nearby QFP controllers) elevate first and highest; outer chips follow smoothly
+    float delay=ringNorm*.38+aRnd.w*.07;
+    liftMix=clamp((uScr-delay)/(1.-delay),0.,1.);
     liftMix=liftMix*liftMix*(3.-2.*liftMix);
+    float falloff=1.-ringNorm*.68;
+    liftMix*=falloff;
+    radPush=(dVec/max(dist,.001))*(liftMix*1.45);
   }
 
-  float distN=clamp(length(c-vec2(2.0,-4.5))/54.,0.,1.);
+  float distN=clamp(dist/54.,0.,1.);
   float chipOrd=mix(.06,.50,1.-distN);
   float isOn=smoothstep(chipOrd-.06,chipOrd+.06,uCircuit);
 
@@ -78,8 +84,8 @@ void hw(){
   vec3 n=normalize(normal/aScale);
   n.xy=vec2(n.x*cr-n.y*sr,n.x*sr+n.y*cr);
 
-  float z=liftMix*(aLift+sin(uT*1.6+aRnd.x*6.28)*.20);
-  kP=vec3(c,z)+l;
+  float z=liftMix*(clamp(aLift*.52,2.2,6.4)+sin(uT*2.0+aRnd.x*6.28)*.16);
+  kP=vec3(c+radPush,z)+l;
   kN=n;
   vP=kP;vN=n;vCell=c;vPart=aPart;vLz=position.z;vJit=aRnd.z;vAir=liftMix;vOn=isOn;
 }`;
