@@ -41,7 +41,7 @@ interface Screen {
   src: () => HTMLImageElement | HTMLCanvasElement;
   crop: number[];
   dim: Point;
-  mesh?: T.Mesh<T.ShapeGeometry, T.MeshBasicMaterial>;
+  mesh?: T.Mesh<T.ShapeGeometry, T.Material>;
 }
 
 interface SceneState {
@@ -113,6 +113,7 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   ren.shadowMap.enabled = true;
   ren.shadowMap.type = T.PCFSoftShadowMap;
   ren.outputColorSpace = T.LinearSRGBColorSpace;
+  ren.localClippingEnabled = true;
 
   const sc = new T.Scene();
   const FOV = tall ? 40 : 28;
@@ -151,9 +152,21 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
 
   /* ---------- procedural matte-black PCB maps & multi-part 3D hardware ---------- */
   const { pcbMap, detailMap, dieCX, dieCY, dieHalf, isReservedCell } = createPcbTextures(GW, GH, Y0);
-  const { qfpGeo, capGeo, smdGeo, staticGroup, vrmGroup, enclaveGroup, cpuDieGroup, dieEdgeMat, enclaveUniforms } =
-    createMotherboardHardware(GW, GH, Y0, dieCX, dieCY, dieHalf, isReservedCell);
-  sc.add(staticGroup, vrmGroup, enclaveGroup, cpuDieGroup);
+  const {
+    qfpGeo,
+    capGeo,
+    smdGeo,
+    staticGroup,
+    vrmGroup,
+    enclaveGroup,
+    beamGroup,
+    liftPostsGroup,
+    shelfGlowMat,
+    cpuDieGroup,
+    dieEdgeMat,
+    enclaveUniforms,
+  } = createMotherboardHardware(GW, GH, Y0, dieCX, dieCY, dieHalf, isReservedCell);
+  sc.add(staticGroup, vrmGroup, enclaveGroup, beamGroup, liftPostsGroup, cpuDieGroup);
 
   /* ---------- reflection sampler ---------- */
   const cv = (w: number, h: number, f?: (x: Ctx, w: number, h: number) => void) => {
@@ -318,7 +331,7 @@ vPcbUv=uv;`,
    isDieTop
      ? ""
      : `float rimDist=abs(max(abs(vBoardXY.x-2.0),abs(vBoardXY.y+4.5))-15.75);
- float socketRim=exp(-rimDist*1.05)*uScr;
+ float socketRim=exp(-rimDist*1.05)*smoothstep(.10,.52,uScr);
  totalEmissiveRadiance+=mix(vec3(.24,.52,1.0),uGlow,.55)*socketRim*1.15;`
  }
 
@@ -456,18 +469,21 @@ vPcbUv=uv;`,
     s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5);
     return s;
   };
+  /* Physical PCIe x16 slot clipping plane — every screen emerges cleanly OUT of the recessed slot with zero underside bleed! */
+  const slotClip = new T.Plane(new T.Vector3(0, 0, 1), -0.45);
   const metal = new T.MeshStandardMaterial({
     color: "#14161b",
     metalness: 0.86,
     roughness: 0.3,
     envMapIntensity: 1.1,
+    clippingPlanes: [slotClip],
   });
   const slab = (
     grp: T.Group,
     w: number,
     h: number,
     r: number,
-    map: T.Texture,
+    mapOrMat: T.Texture | T.Material,
     crop = [0, 0, 1, 1],
     bz = 0.42,
     x = 0,
@@ -490,7 +506,11 @@ vPcbUv=uv;`,
     const u = g.attributes.uv;
     for (let i = 0; i < p.count; i++)
       u.setXY(i, crop[0] + (p.getX(i) / w + 0.5) * crop[2], crop[1] + (p.getY(i) / h) * crop[3]);
-    const m = new T.Mesh(g, new T.MeshBasicMaterial({ map, toneMapped: false }));
+    const mat =
+      mapOrMat instanceof T.Material
+        ? mapOrMat
+        : new T.MeshBasicMaterial({ map: mapOrMat, toneMapped: false, clippingPlanes: [slotClip] });
+    const m = new T.Mesh(g, mat);
     m.position.set(x, 0, -0.1);
     grp.add(body, m);
     return m;
@@ -530,6 +550,33 @@ vPcbUv=uv;`,
   const adrishWorkTex = stillTex("adrish");
   const adrishSplitTex = stillTex("adrish-split");
   let adrishShowingSplit = false;
+  const adrishUniforms = {
+    uA: { value: adrishWorkTex },
+    uB: { value: adrishSplitTex },
+    uMix: { value: 0 },
+  };
+  /* Smooth Optical Polarization Scan-Wipe shader transitioning Adrish Image 1 (Workbench) <-> Image 2 (Stealth Split Proof) */
+  const adrishMat = new T.ShaderMaterial({
+    uniforms: adrishUniforms,
+    toneMapped: false,
+    vertexShader:
+      "varying vec2 vUv;varying float vWz;void main(){vUv=uv;vec4 wp=modelMatrix*vec4(position,1.);vWz=wp.z;gl_Position=projectionMatrix*viewMatrix*wp;}",
+    fragmentShader: `varying vec2 vUv;varying float vWz;uniform sampler2D uA,uB;uniform float uMix;
+ void main(){
+   if(vWz<.45)discard;
+   float m=clamp(uMix,0.,1.);
+   float edge=m*1.16-.08;
+   float reveal=smoothstep(edge+.065,edge-.065,vUv.x);
+   vec3 colA=texture2D(uA,vUv).rgb;
+   vec3 colB=texture2D(uB,vUv).rgb;
+   vec3 col=mix(colA,colB,reveal);
+   // Crisp optical polarization scan beam active strictly mid-transition (0 at both endpoints!)
+   float sweepAct=sin(m*3.14159265);
+   float beam=exp(-abs(vUv.x-edge)*34.)*sweepAct;
+   col+=vec3(.32,.78,1.0)*beam*.75;
+   gl_FragColor=vec4(col,1.);
+ }`,
+  });
   const ADRISH = makeScreen(
     46,
     [1600, 960],
@@ -538,14 +585,42 @@ vPcbUv=uv;`,
     1.9,
     tall ? [0.03, 0, 0.94, 1] : FULL,
   );
-  ADRISH.mesh = slab(ADRISH.g, ADRISH.W, ADRISH.H, 1, adrishWorkTex, ADRISH.crop);
+  ADRISH.mesh = slab(ADRISH.g, ADRISH.W, ADRISH.H, 1, adrishMat, ADRISH.crop);
 
+  /* Dual-buffered smooth Hardware Shutter Crossfade for CardVault (Locked -> Unlocked -> 3D Flipped Titanium Card) */
+  const vaultPrevCv = cv(1120, 780);
+  const vaultPrevCtx = vaultPrevCv.getContext("2d")!;
+  drawCardVault(vaultPrevCtx, 1120, 780, 0);
+  const vaultPrevTex = tx(vaultPrevCv);
   const vaultCv = cv(1120, 780);
   const vaultCtx = vaultCv.getContext("2d")!;
   drawCardVault(vaultCtx, 1120, 780, 0);
   const vaultTex = tx(vaultCv);
+  const vaultUniforms = {
+    uA: { value: vaultPrevTex },
+    uB: { value: vaultTex },
+    uMix: { value: 1 },
+  };
+  const vaultMat = new T.ShaderMaterial({
+    uniforms: vaultUniforms,
+    toneMapped: false,
+    vertexShader:
+      "varying vec2 vUv;varying float vWz;void main(){vUv=uv;vec4 wp=modelMatrix*vec4(position,1.);vWz=wp.z;gl_Position=projectionMatrix*viewMatrix*wp;}",
+    fragmentShader: `varying vec2 vUv;varying float vWz;uniform sampler2D uA,uB;uniform float uMix;
+ void main(){
+   if(vWz<.45)discard;
+   float m=clamp(uMix,0.,1.);
+   float edge=m*1.16-.08;
+   float wipe=smoothstep(edge+.09,edge-.09,1.-vUv.y);
+   vec3 col=mix(texture2D(uA,vUv).rgb,texture2D(uB,vUv).rgb,wipe);
+   float act=sin(m*3.14159265);
+   float line=exp(-abs((1.-vUv.y)-edge)*30.)*act;
+   col+=vec3(.42,.64,1.0)*line*.55;
+   gl_FragColor=vec4(col,1.);
+ }`,
+  });
   const VAULT = makeScreen(41, [1120, 780], () => vaultCv, [185, 165, 225], 1.7);
-  VAULT.mesh = slab(VAULT.g, VAULT.W, VAULT.H, 1.1, vaultTex);
+  VAULT.mesh = slab(VAULT.g, VAULT.W, VAULT.H, 1.1, vaultMat);
 
   const audioCv = cv(960, 600);
   const audioCtx = audioCv.getContext("2d")!;
@@ -1133,8 +1208,22 @@ vPcbUv=uv;`,
   let soaked = 0;
   let audioDrawAcc = 0;
   let contactDrawAcc = 0;
-  let lastVaultStep = -1;
+  let lastVaultStep = 0;
+  let vaultAnim = 1;
+  let vaultKick = 0;
+  let vaultKickVel = 0;
+  let risePrev = 0;
   let wasLocked = false;
+  const strutStart = new T.Vector3();
+  const strutEnd = new T.Vector3();
+  const strutOffset = new T.Vector3();
+  const strutOff = dieHalf - 1.36;
+  const STRUT_CORNERS: [number, number][] = [
+    [-strutOff, strutOff],
+    [strutOff, strutOff],
+    [-strutOff, -strutOff],
+    [strutOff, -strutOff],
+  ];
 
   /* Cohesive Technited Minds neon-blue / sapphire / electric-indigo palette (ZERO green waves!) */
   const GLOW: Record<number, [number, number, number]> = {
@@ -1228,45 +1317,59 @@ vPcbUv=uv;`,
       e.style.visibility = r < 0.02 ? "hidden" : "visible";
     });
 
-    /* Precision motorized deployment out of the physical 3D PCIe x16 connector (rigid & weighted — no water bobbing!) */
+    /* Precision motorized deployment out of the physical 3D PCIe x16 connector with weighted hinge settle & inertia */
     const want = s.show;
     if (now_ !== want) {
-      riseNow = ease(riseNow, 0, K(10));
-      if (riseNow < 0.03 || !now_) {
+      riseNow = ease(riseNow, 0, K(14));
+      if (riseNow < 0.025 || !now_) {
         if (now_) now_.g.visible = false;
         now_ = want;
         riseNow = 0;
+        risePrev = 0;
         if (now_) {
           now_.g.visible = true;
           soak(now_);
         }
       }
     } else {
-      riseNow = ease(riseNow, s.rise, K(9));
+      riseNow = ease(riseNow, s.rise, K(10));
     }
+    const riseVel = (riseNow - risePrev) / Math.max(dt, 0.008);
+    risePrev = riseNow;
 
-    lockNow = ease(lockNow, s.lock, K(9));
-    if (s.lock === 0 && lockNow < 0.004) lockNow = 0;
+    lockNow = ease(lockNow, s.lock, K(7.5));
+    if (s.lock === 0 && lockNow < 0.003) lockNow = 0;
+    const adrishMix = ss(0.06, 0.94, lockNow);
+    adrishUniforms.uMix.value = adrishMix;
 
-    const isNowLocked = lockNow > 0.35;
+    const isNowLocked = lockNow > 0.45;
     if (isNowLocked !== wasLocked) {
       wasLocked = isNowLocked;
-      if (ADRISH.mesh) {
-        adrishShowingSplit = isNowLocked;
-        ADRISH.mesh.material.map = isNowLocked ? adrishSplitTex : adrishWorkTex;
-        ADRISH.mesh.material.needsUpdate = true;
-        if (now_ === ADRISH) soak(ADRISH);
-      }
+      adrishShowingSplit = isNowLocked;
+      if (now_ === ADRISH) soak(ADRISH);
+    }
+
+    /* Damped tactile spring impulse for CardVault unlock/flip transitions */
+    if (!calm) {
+      const springF = -140 * vaultKick - 14 * vaultKickVel;
+      vaultKickVel += springF * dt;
+      vaultKick += vaultKickVel * dt;
+      if (Math.abs(vaultKick) < 0.0002 && Math.abs(vaultKickVel) < 0.0005) vaultKick = vaultKickVel = 0;
+    } else {
+      vaultKick = vaultKickVel = 0;
     }
 
     if (now_) {
       const H = now_.H;
       const w = now_.W;
 
-      // Smooth precision rise straight out of the physical PCIe x16 connector slot (z = 1.15 rests cleanly in the slot!)
+      // Smooth weighted cubic-ease rise + subtle motorized hinge settle & inertia tilt as each card locks into PCIe x16!
       const easedRise = riseNow * riseNow * (3 - 2 * riseNow);
-      now_.g.position.set(0, Y0, 1.15 - (1 - easedRise) * (H + 4.5));
-      now_.g.rotation.set(Math.PI / 2 - LEAN, 0, 0);
+      const seatPitch = (1 - easedRise) * 0.11 + clamp(riseVel * 0.022, -0.04, 0.04);
+      const adrishBreath = now_ === ADRISH ? Math.sin(adrishMix * Math.PI) * 0.032 : 0;
+      const vaultRecoil = now_ === VAULT ? vaultKick : 0;
+      now_.g.position.set(0, Y0, 1.15 - (1 - easedRise) * (H + 2.6));
+      now_.g.rotation.set(Math.PI / 2 - LEAN + seatPitch + adrishBreath + vaultRecoil, 0, 0);
 
       u.uDs.value.set(w, H);
       u.uDz.value = now_.g.position.z;
@@ -1288,16 +1391,25 @@ vPcbUv=uv;`,
       }
     }
 
+    /* Smooth dual-buffered shutter crossfade on CardVault step transitions */
     if (cur > 2.9 && cur < 4.1 && s.vaultStep !== lastVaultStep) {
+      vaultPrevCtx.drawImage(vaultCv, 0, 0);
+      vaultPrevTex.needsUpdate = true;
       lastVaultStep = s.vaultStep;
       drawCardVault(vaultCtx, 1120, 780, s.vaultStep);
       vaultTex.needsUpdate = true;
+      vaultAnim = calm ? 1 : 0;
+      vaultKickVel = 0.42;
       if (now_ === VAULT) soak(VAULT);
+    }
+    if (vaultAnim < 1) {
+      vaultAnim = Math.min(1, vaultAnim + dt / 0.42);
+      vaultUniforms.uMix.value = vaultAnim * vaultAnim * (3 - 2 * vaultAnim);
     }
 
     halo.visible = !!now_ && riseNow > 0.01;
     u.uLum.value = now_ ? riseNow * now_.gain : 0;
-    u.uDip.value = now_ ? ss(0.05, 0.5, riseNow) : 0;
+    u.uDip.value = now_ ? clamp(ss(0.04, 0.42, riseNow) * (0.72 + Math.min(Math.abs(riseVel) * 0.45, 0.55)), 0, 1.25) : 0;
 
     flag("calibre-0", calibreTimer < 3.0);
     flag("calibre-1", calibreTimer >= 3.0);
@@ -1313,21 +1425,49 @@ vPcbUv=uv;`,
 
     const scrEase = s.scr * s.scr * (3 - 2 * s.scr);
     u.uScr.value = scrEase;
-    enclaveGroup.visible = s.scr > 0.004;
+
+    /* Physical 3D Silicon "T" CPU Die mechanical elevation + strictly synchronized Enclave Vault glow & telescoping struts */
+    const dieFloat = scrEase > 0.04 ? Math.sin(u.uT.value * 2.4) * 0.18 * ss(0.15, 0.85, scrEase) : 0;
+    const dieShiftY = scrEase * 5.2;
+    const dieZ = scrEase * 12.6 + dieFloat;
+    cpuDieGroup.position.set(dieCX, dieCY + dieShiftY, dieZ);
+    cpuDieGroup.rotation.set(scrEase * 0.17, scrEase * 0.03, 0);
+
+    // Every Enclave light & beam ignites strictly AFTER the die rises and fully extinguishes BEFORE it seats!
+    const vaultGlow = ss(0.1, 0.52, scrEase);
+    enclaveGroup.visible = scrEase > 0.015;
     enclaveUniforms.uT.value = u.uT.value;
     enclaveUniforms.uScr.value = scrEase;
     enclaveUniforms.uGlow.value.copy(u.uGlow.value);
+    shelfGlowMat.opacity = vaultGlow * 0.92;
+    dieEdgeMat.emissiveIntensity = vaultGlow * 2.4;
 
-    /* Physical 3D Silicon "T" CPU Die levitates high & tilts face-on, exposing the deep glowing AES-256 Enclave Vault below! */
-    const dieFloat = scrEase > 0.01 ? Math.sin(u.uT.value * 2.4) * 0.24 * scrEase : 0;
-    cpuDieGroup.position.set(dieCX, dieCY + scrEase * 5.2, scrEase * 12.6 + dieFloat);
-    cpuDieGroup.rotation.set(scrEase * 0.17, scrEase * 0.03, 0);
-    dieEdgeMat.emissiveIntensity = scrEase * 2.6;
+    // Volumetric light curtains strictly grow upward from the socket floor behind the lifting CPU Die (never poke out early!)
+    const beamScale = ss(0.12, 0.92, scrEase);
+    beamGroup.visible = beamScale > 0.005;
+    beamGroup.scale.set(1, 1, Math.max(0.001, beamScale));
+
+    // 4 slim brushed-titanium hydraulic struts pinned geometrically from the 4 socket corners straight to the die underside!
+    const showStruts = dieZ > 1.35;
+    liftPostsGroup.visible = showStruts;
+    if (showStruts) {
+      strutOffset.set(0, dieShiftY, dieZ);
+      liftPostsGroup.children.forEach((rod, idx) => {
+        const [cx, cy] = STRUT_CORNERS[idx];
+        strutStart.set(cx, cy, -0.8); // tucked cleanly inside recessed socket corners (world z = -2.0)
+        strutEnd.set(cx, cy, -1.18).applyEuler(cpuDieGroup.rotation).add(strutOffset);
+        strutEnd.z += 1.2; // convert world z to liftPostsGroup local z
+        rod.position.copy(strutStart);
+        rod.lookAt(strutEnd.x + dieCX, strutEnd.y + dieCY, strutEnd.z - 1.2);
+        const dist = strutStart.distanceTo(strutEnd);
+        rod.scale.set(1, 1, Math.max(0.01, dist));
+      });
+    }
 
     /* Synchronized CAD exploded-view elevation of the flanking VRM heatsink fin block */
     vrmGroup.position.set(dieCX - dieHalf - 9.2 - scrEase * 1.8, dieCY, scrEase * 4.6);
 
-    lamp.intensity = scrEase * 360;
+    lamp.intensity = vaultGlow * 340;
     u.uLock.value = lockNow * 96;
     u.uFar.value = s.low * (1 - scrEase * 0.85);
 
@@ -1354,6 +1494,11 @@ vPcbUv=uv;`,
     if (scrEase > 0.002) {
       const enclaveView = tall ? [dieCX, dieCY + 2.5, 2.0, 124, 0, 38] : [dieCX - 4.5, dieCY + 3.2, 3.2, 104, -5, 34];
       for (let k = 0; k < 6; k++) c[k] = mix(c[k], enclaveView[k], scrEase);
+    }
+    /* Subtle inspection camera orbit when Adrish engages Stealth Mode (Image 1 -> Image 2) */
+    if (now_ === ADRISH && adrishMix > 0.002 && scrEase < 0.1) {
+      c[3] -= adrishMix * (tall ? 2 : 4.5);
+      c[4] -= adrishMix * (tall ? 0 : 4.5);
     }
     camNow = camNow && !first ? camNow.map((v, k) => ease(v, c[k], K(7.5))) : c;
 
@@ -1384,7 +1529,7 @@ vPcbUv=uv;`,
     bloom.strength = mix(0.52, 0.24, s.low) + scrEase * 0.24;
     v3.set(dieCX, dieCY, -1.8).project(cam);
     lens.uniforms.gp.value.set(v3.x * 0.5 + 0.5, v3.y * 0.5 + 0.5);
-    lens.uniforms.ga.value = ss(0.14, 0.85, scrEase) * 0.56;
+    lens.uniforms.ga.value = ss(0.20, 0.85, scrEase) * 0.54;
 
     comp.render();
     first = false;

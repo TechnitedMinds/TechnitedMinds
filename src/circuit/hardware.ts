@@ -165,6 +165,9 @@ export interface MotherboardHardware {
   staticGroup: T.Group;
   vrmGroup: T.Group;
   enclaveGroup: T.Group;
+  beamGroup: T.Group;
+  liftPostsGroup: T.Group;
+  shelfGlowMat: T.MeshBasicMaterial;
   cpuDieGroup: T.Group;
   dieEdgeMat: T.MeshStandardMaterial;
   enclaveUniforms: { uT: { value: number }; uScr: { value: number }; uGlow: { value: T.Vector3 } };
@@ -436,7 +439,7 @@ export function createMotherboardHardware(
   addPitWall(0.55, pitW + 0.8, pitW * 0.5 + 0.2, 0);
 
   // 3 stepped recessed metallic gold/indigo contact-bus shelves descending inside the socket chamber
-  const shelfGlowMat = new T.MeshBasicMaterial({ color: "#4e8eff" });
+  const shelfGlowMat = new T.MeshBasicMaterial({ color: "#4e8eff", transparent: true, opacity: 0 });
   [-2.2, -5.0, -7.8].forEach((zLvl, idx) => {
     const inset = 0.45 + idx * 0.45;
     const sw = pitW - inset * 2;
@@ -481,35 +484,37 @@ export function createMotherboardHardware(
    col+=gold*pinDot*.34;
    col+=indigo*(ring2*1.45+ring3*1.25+spoke*.85);
    col+=cyan*(ring1*1.85+core*1.55);
-   gl_FragColor=vec4(col*smoothstep(0.,.30,uScr),1.);
+   // Smooth ignition strictly AFTER CPU die begins lifting and full extinguish BEFORE docking!
+   gl_FragColor=vec4(col*smoothstep(.10,.52,uScr),1.);
  }`,
   });
   const enclaveFloor = new T.Mesh(new T.PlaneGeometry(pitW, pitW), enclaveFloorMat);
   enclaveFloor.position.set(0, 0, -pitDepth + 0.3);
   enclaveGroup.add(enclaveFloor);
 
-  // 4 precision vertical laser-alignment guide rails at the 4 socket corners (guides the levitating CPU Die cleanly!)
-  const guideRailMat = new T.MeshBasicMaterial({
-    color: "#3aa6ff",
-    transparent: true,
-    opacity: 0.55,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-  });
-  const guideGeo = new T.BoxGeometry(0.16, 0.16, 13.5);
-  const gOff = pitW * 0.5 - 0.55;
+  // 4 physical telescoping dark-titanium mechanical actuator rods strictly underneath the lifting CPU Die (never poke through!)
+  const liftPostsGroup = new T.Group();
+  liftPostsGroup.position.set(dieCX, dieCY, -1.2);
+  liftPostsGroup.visible = false;
+  const postGeo = new T.CylinderGeometry(0.24, 0.3, 1.0, 10);
+  postGeo.rotateX(Math.PI / 2);
+  postGeo.translate(0, 0, 0.5); // base at z = 0, extends upward to z = +1.0 when scaled in Z!
+  const pOff = pitW * 0.5 - 1.3;
   [
-    [-gOff, gOff],
-    [gOff, gOff],
-    [-gOff, -gOff],
-    [gOff, -gOff],
-  ].forEach(([gx, gy]) => {
-    const rail = new T.Mesh(guideGeo, guideRailMat);
-    rail.position.set(gx, gy, 3.2);
-    enclaveGroup.add(rail);
+    [-pOff, pOff],
+    [pOff, pOff],
+    [-pOff, -pOff],
+    [pOff, -pOff],
+  ].forEach(([px, py]) => {
+    const rod = new T.Mesh(postGeo, silverSteelMat);
+    rod.position.set(px, py, 0);
+    liftPostsGroup.add(rod);
   });
 
-  // 4 upward volumetric light-curtain shafts rising cleanly from the 4 socket edges (occluded by the hovering 3D CPU Die!)
+  // 4 upward volumetric light-curtain shafts rising strictly from inside the socket pit (scale.z tracks CPU Die elevation!)
+  const beamGroup = new T.Group();
+  beamGroup.position.set(dieCX, dieCY, -8.2);
+  beamGroup.visible = false;
   const beamMat = new T.ShaderMaterial({
     uniforms: enclaveUniforms,
     transparent: true,
@@ -521,33 +526,33 @@ export function createMotherboardHardware(
  void main(){
    float uy=clamp(vUv.y,0.,1.);
    float ux=clamp(vUv.x,0.,1.);
-   // Smooth horizontal fade at corners + bright energy rising from socket lip fading softly above hovering CPU die
    float hFade=smoothstep(0.,.14,ux)*smoothstep(1.,.86,ux);
    float invY=max(1.-uy,1e-4);
-   float vFade=smoothstep(0.,.18,uy)*pow(invY,1.55);
-   float rays=.72+.28*sin(ux*38.+uT*1.4)*cos(ux*19.-uT*.9);
+   float vFade=smoothstep(0.,.20,uy)*pow(invY,1.6);
+   float rays=.74+.26*sin(ux*34.+uT*1.3)*cos(ux*17.-uT*.8);
    vec3 col=mix(vec3(.24,.50,1.0),uGlow,.45)+vec3(.14,.32,.46)*pow(invY,2.1);
-   float a=hFade*vFade*rays*smoothstep(.04,.55,uScr)*.52;
+   float a=hFade*vFade*rays*smoothstep(.14,.62,uScr)*.48;
    gl_FragColor=vec4(col*a,1.);
  }`,
   });
-  const beamH = 15.5;
+  const beamH = 15.0;
   const beamW = pitW - 0.5;
   const beamGeo = new T.PlaneGeometry(beamW, beamH);
+  beamGeo.translate(0, beamH * 0.5, 0); // anchored cleanly at bottom z = 0 so scale.z grows upward from the pit floor!
   const addBeam = (x: number, y: number, rz: number, tiltX: number) => {
     const g = new T.Group();
-    g.position.set(x, y, -7.8 + beamH * 0.5);
+    g.position.set(x, y, 0);
     g.rotation.z = rz;
     const m = new T.Mesh(beamGeo, beamMat);
     m.rotation.x = Math.PI / 2 + tiltX;
     g.add(m);
-    enclaveGroup.add(g);
+    beamGroup.add(g);
   };
   const bOff = pitW * 0.5 - 0.35;
-  addBeam(0, bOff, 0, -0.07);
-  addBeam(0, -bOff, Math.PI, -0.07);
-  addBeam(bOff, 0, -Math.PI / 2, -0.07);
-  addBeam(-bOff, 0, Math.PI / 2, -0.07);
+  addBeam(0, bOff, 0, -0.06);
+  addBeam(0, -bOff, Math.PI, -0.06);
+  addBeam(bOff, 0, -Math.PI / 2, -0.06);
+  addBeam(-bOff, 0, Math.PI / 2, -0.06);
 
   return {
     qfpGeo: makeInstancedHardware(makeQfpBase(), qCells, qScales, qRots, qRnds, qLift),
@@ -556,6 +561,9 @@ export function createMotherboardHardware(
     staticGroup,
     vrmGroup,
     enclaveGroup,
+    beamGroup,
+    liftPostsGroup,
+    shelfGlowMat,
     cpuDieGroup,
     dieEdgeMat,
     enclaveUniforms,
