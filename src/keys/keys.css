@@ -849,57 +849,124 @@ h2 {
   font-weight: 600;
 }
 
-/* ---------- RESPONSIVE ---------- */
+/* ---------- RESPONSIVE (TABLET & MOBILE) ---------- */
 @media (max-width: 800px) {
   h2 {
     max-width: none;
-    font-size: clamp(34px, 10vw, 56px);
+    font-size: clamp(30px, 8.8vw, 48px);
   }
   h1 {
-    font-size: clamp(24px, 6.4vw, 44px);
+    font-size: clamp(26px, 7.6vw, 42px);
+    line-height: 1.06;
   }
   body {
-    font-size: 17px;
+    font-size: 16px;
   }
   header {
-    font-size: 15px;
-    padding-block: 8px;
+    font-size: 14px;
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    padding-bottom: 10px;
   }
   header nav {
-    gap: 14px;
+    gap: 12px;
   }
   .live #jump {
     display: none;
   }
   .pin {
-    padding-bottom: 74px;
+    padding: 76px max(4.5vw, 16px) calc(62px + env(safe-area-inset-bottom, 0px));
   }
   .pin p {
+    margin-top: 8px;
+    font-size: 15.5px;
+    line-height: 1.45;
+    max-width: 34ch;
+  }
+  .eyebrow {
+    font-size: 10.5px;
+    padding: 3px 8px;
+    margin-bottom: 8px;
+  }
+  .spec-row {
+    gap: 6px;
     margin-top: 10px;
   }
+  .spec-chip {
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
   .go {
-    margin-top: 16px;
-    min-height: 46px;
+    margin-top: 14px;
+    min-height: 44px;
+    padding: 0 20px;
+    font-size: 15px;
+  }
+  .end-links {
+    margin-top: 12px;
+    gap: 4px 12px;
+    font-size: 13px;
+  }
+  #say {
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    font-size: 13px;
+    min-height: 36px;
   }
   #veil {
     background:
-      linear-gradient(180deg, rgba(var(--shade), 0.92) 10px, rgba(var(--shade), 0) 96px),
-      linear-gradient(0deg, rgba(var(--shade), 0.98) 26%, rgba(var(--shade), 0.78) 46%, rgba(var(--shade), 0) 62%);
+      linear-gradient(180deg, rgba(var(--shade), 0.92) 8px, rgba(var(--shade), 0) 88px),
+      linear-gradient(0deg, rgba(var(--shade), 0.98) 28%, rgba(var(--shade), 0.82) 44%, rgba(var(--shade), 0) 60%);
   }
   #list {
     margin-top: 10px;
+    padding: 4px 12px;
+    max-height: 34svh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
   }
   #list a,
   #list button {
-    min-height: 44px;
-    font-size: 15px;
+    min-height: 40px;
+    font-size: 14px;
+    gap: 10px;
+  }
+  #list span {
+    font-size: 12px;
+  }
+  .tm-modal-overlay {
+    padding: 12px;
+  }
+  .tm-modal-panel {
+    max-height: 90svh;
+    border-radius: 16px;
   }
   .tm-form-row {
     grid-template-columns: 1fr;
   }
+  .tm-field input,
+  .tm-field textarea {
+    font-size: 16px;
+  }
   .tm-modal-header,
   .tm-modal-body {
     padding-inline: 18px;
+  }
+}
+
+@media (max-width: 420px) {
+  header {
+    font-size: 13px;
+  }
+  header nav {
+    gap: 10px;
+  }
+  .brand-logo {
+    width: 22px;
+    height: 22px;
+  }
+  .brand {
+    gap: 7px;
   }
 }
 

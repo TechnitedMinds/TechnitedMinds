@@ -903,16 +903,16 @@ vPcbUv=uv;`,
   );
   addEventListener(
     "touchmove",
-    () => {
-      if (isModalOpen()) return;
+    (e) => {
+      if (isModalOpen() || (e.target instanceof Element && e.target.closest("#list"))) return;
       flungAt = performance.now();
     },
     { passive: true, signal },
   );
   addEventListener(
     "touchstart",
-    () => {
-      if (isModalOpen()) return;
+    (e) => {
+      if (isModalOpen() || (e.target instanceof Element && e.target.closest("#list"))) return;
       touching = true;
       fresh = true;
     },
@@ -1176,23 +1176,33 @@ vPcbUv=uv;`,
 
   /* ---------- frame loop ---------- */
   /* Contact (TOP.end) frames BOTH the untouched glowing neon-blue "T" CPU chip in the foreground
-     AND the sleek Contact Hardware OLED module deploying behind it from the PCIe x16 slot! */
-  const TOP = tall
-    ? { hero: [1, -10, 0, 102, -4, 52], end: [0, 3, 2, 142, 0, 34] }
-    : { hero: [0, -7, 0, 104, -10, 48], end: [-11.5, 4.8, 3.8, 114, -5, 30] };
+     AND the sleek Contact Hardware OLED module deploying behind it from the PCIe x16 slot!
+     Portrait phones (SHAPE === 0) pull slightly farther back & shift target down so the 3D hardware
+     sits cleanly in the upper half of the viewport, above the bottom copy and CTA! */
+  const TOP =
+    SHAPE === 0
+      ? { hero: [1.5, -16, 0, 134, -3, 54], end: [1.0, -5, -1.5, 162, 0, 33] }
+      : SHAPE === 1
+        ? { hero: [1.0, -12, 0, 114, -4, 52], end: [1.0, 1, 1, 142, 0, 34] }
+        : { hero: [0, -7, 0, 104, -10, 48], end: [-11.5, 4.8, 3.8, 114, -5, 30] };
   const LOW = (s: Screen | null): View => {
     const H = s ? s.H : 26;
-    return tall
-      ? [0, Y0, H / 2 - 22.5, 154, 0, 24]
-      : s === HORBY || s === PROMPT || s === WIFICAM || s === WATERBUD || s === HASDEO || s === FOUNDER
-        ? [-13.5, Y0, 8.2, 114, -2, 19]
-        : s === CALIBRE
-          ? [-10, Y0, 8.4, 106, -4, 19]
-          : s === ADRISH
-            ? [-9.5, Y0, 8.4, 106, 4, 19]
-            : s === VAULT
-              ? [-11, Y0, 8.6, 107, -4, 20]
-              : [-10.5, Y0, 8.4, 105, 4, 19];
+    if (SHAPE === 0) {
+      // Portrait phone: frame standing screen cleanly in the upper 50% above bottom copy & specs
+      return [0, Y0, H / 2 - 20.5, 148, 0, 22];
+    }
+    if (SHAPE === 1) {
+      return [0, Y0, H / 2 - 21.5, 144, 0, 23];
+    }
+    return s === HORBY || s === PROMPT || s === WIFICAM || s === WATERBUD || s === HASDEO || s === FOUNDER
+      ? [-13.5, Y0, 8.2, 114, -2, 19]
+      : s === CALIBRE
+        ? [-10, Y0, 8.4, 106, -4, 19]
+        : s === ADRISH
+          ? [-9.5, Y0, 8.4, 106, 4, 19]
+          : s === VAULT
+            ? [-11, Y0, 8.6, 107, -4, 20]
+            : [-10.5, Y0, 8.4, 105, 4, 19];
   };
 
   let first = true;
@@ -1492,7 +1502,12 @@ vPcbUv=uv;`,
     const c = hi.map((v, k) => mix(v, lo[k], e));
     c[5] -= Math.sin(e * Math.PI) * (tall ? 3 : 6);
     if (scrEase > 0.002) {
-      const enclaveView = tall ? [dieCX, dieCY + 2.5, 2.0, 124, 0, 38] : [dieCX - 4.5, dieCY + 3.2, 3.2, 104, -5, 34];
+      const enclaveView =
+        SHAPE === 0
+          ? [dieCX, dieCY - 1.0, 2.5, 138, 0, 38]
+          : tall
+            ? [dieCX, dieCY + 1.5, 2.0, 124, 0, 38]
+            : [dieCX - 4.5, dieCY + 3.2, 3.2, 104, -5, 34];
       for (let k = 0; k < 6; k++) c[k] = mix(c[k], enclaveView[k], scrEase);
     }
     /* Subtle inspection camera orbit when Adrish engages Stealth Mode (Image 1 -> Image 2) */
