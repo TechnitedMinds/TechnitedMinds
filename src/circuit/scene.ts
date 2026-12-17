@@ -440,40 +440,6 @@ vPcbUv=uv;`,
   lamp.position.set(dieCX, dieCY, -2.5);
   sc.add(lamp);
 
-  /* Adrish rigid optical micro-louvered privacy shield (armored glass — zero liquid wobble!) */
-  const glass = new T.Mesh(
-    new T.PlaneGeometry(GW, GH),
-    new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: T.CustomBlending,
-      blendSrc: T.OneFactor,
-      blendDst: T.OneMinusSrcAlphaFactor,
-      uniforms: U,
-      vertexShader:
-        "varying vec3 P;void main(){P=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}",
-      fragmentShader: `varying vec3 P;uniform float uLock,uT;${MIRROR}
- void main(){
-   float d=length(P.xy-vec2(0.,uY0)),m=smoothstep(uLock,uLock-1.2,d)*step(.01,uLock);
-   if(m<.004)discard;
-   vec3 N=vec3(0.,0.,1.),V=normalize(cameraPosition-P);
-   float F=.06+.94*pow(1.-max(dot(N,V),0.),2.8);
-   vec3 r=mirror(P,N,V,.18)*F*1.55;
-   // Rigid polarized micro-louver optical privacy grid (clean armored glass — zero ripples)
-   float louver=smoothstep(.88,.98,abs(sin(P.x*7.5)))*.10+smoothstep(.92,.99,abs(sin(P.y*7.5)))*.05;
-   float e=exp(-abs(d-uLock+.6)*1.1);
-   vec3 H=normalize(V+normalize(vec3(-.42,.62,.5)));
-   float s=pow(max(dot(N,H),0.),200.);
-   vec3 c=r+vec3(.74,.90,1.0)*(s*.55)+uGlow*(e*1.35+louver*.35+.008);
-   float f=1.-haze(P.xy);
-   gl_FragColor=vec4(c*m*f,m*f*(.11+F*.24+louver*.14));
- }`,
-    }),
-  );
-  glass.position.z = 2.4;
-  glass.renderOrder = 2;
-  sc.add(glass);
-
   /* ---------- LAYER C: STANDING 3D PRODUCT SCREENS DEPLOYING OUT OF THE PHYSICAL PCIe x16 SLOT ---------- */
   const rrect = (w: number, h: number, r: number) => {
     const s = new T.Shape();
@@ -1363,7 +1329,6 @@ vPcbUv=uv;`,
 
     lamp.intensity = scrEase * 360;
     u.uLock.value = lockNow * 96;
-    glass.visible = lockNow > 0.004;
     u.uFar.value = s.low * (1 - scrEase * 0.85);
 
     const G = GLOW[sec] || GLOW[0];
