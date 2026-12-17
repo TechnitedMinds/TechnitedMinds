@@ -14,10 +14,9 @@ import {
   drawWaterBud,
 } from "../keys/canvases";
 import { DOORS, LAST_STOP, LEG, point } from "../keys/timeline";
-import { createCircuitRunner } from "./circuitRunner";
 import { createMotherboardHardware } from "./hardware";
 import { createPcbTextures } from "./pcbTexture";
-import { EM_PULSES, HW_VERT, MIRROR } from "./shaders";
+import { HW_VERT, MIRROR } from "./shaders";
 
 const STILLS = ["calibre", "adrish", "adrish-split", "horby", "wificam"] as const;
 const FONT = '"Archivo Variable",sans-serif';
@@ -150,29 +149,11 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   Object.assign(sun.shadow.camera, { left: -66, right: 66, top: 60, bottom: -60, near: 10, far: 200 });
   sc.add(sun);
 
-  /* ---------- procedural matte-black PCB maps, multi-part 3D hardware & continuous electricity puzzle solver ---------- */
+  /* ---------- procedural matte-black PCB maps & multi-part 3D hardware ---------- */
   const { pcbMap, detailMap, dieCX, dieCY, dieHalf, isReservedCell } = createPcbTextures(GW, GH, Y0);
   const { qfpGeo, capGeo, smdGeo, staticGroup, vrmGroup, enclaveGroup, cpuDieGroup, dieEdgeMat, enclaveUniforms } =
     createMotherboardHardware(GW, GH, Y0, dieCX, dieCY, dieHalf, isReservedCell);
   sc.add(staticGroup, vrmGroup, enclaveGroup, cpuDieGroup);
-
-  const runner = createCircuitRunner(GW, GH, Y0, dieCX, dieCY, dieHalf);
-  signal.addEventListener("abort", () => runner.dispose());
-
-  /* ---------- physics-accurate PCB electromagnetic & circuit-atom pulse ring buffer ---------- */
-  /* Each pulse propagates OUT across the 45°-routed copper traces & silicon atom lattice,
-     then reflects cleanly BACK IN (transmission-line impedance reflection — zero watery wobble!) */
-  const PULSE_COUNT = 6;
-  const pulseData = Array.from({ length: PULSE_COUNT }, () => new T.Vector4(0, 0, 1, 0));
-  const pulseDur = new Float32Array(PULSE_COUNT).fill(1.7);
-  let pulseCursor = 0;
-
-  const emitPulse = (x: number, y: number, strength = 1.0, duration = 1.7) => {
-    if (calm) return;
-    pulseData[pulseCursor].set(x, y, 0.001, strength);
-    pulseDur[pulseCursor] = duration;
-    pulseCursor = (pulseCursor + 1) % PULSE_COUNT;
-  };
 
   /* ---------- reflection sampler ---------- */
   const cv = (w: number, h: number, f?: (x: Ctx, w: number, h: number) => void) => {
@@ -201,19 +182,16 @@ export async function startScene({ canvas, signal, stop, onReshape }: Options) {
   });
 
   const U = {
-    uPulse: { value: pulseData },
     uPcb: { value: pcbMap },
     uDetail: { value: detailMap },
-    uRunner: { value: runner.texture },
     uCircuit: { value: calm ? 1.0 : 0.0 },
     uComplete: { value: calm ? 1.0 : 0.0 },
-    uSurge: { value: 0.0 },
     uBusPulse: { value: 0.0 },
     uScr: { value: 0 },
     uLock: { value: 0 },
     uT: { value: 0 },
     uDip: { value: 0 },
-    uGlow: { value: new T.Vector3(0.06, 0.56, 1.0) },
+    uGlow: { value: new T.Vector3(0.04, 0.56, 1.0) },
     uG: { value: new T.Vector2(GW, GH) },
     uS: { value: new T.Vector2(SW, SH) },
     uR1: { value: R1 },
@@ -248,10 +226,8 @@ vPcbUv=uv;`,
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform sampler2D uPcb,uDetail,uRunner;uniform float uCircuit,uComplete,uSurge,uBusPulse,uScr,uT,uDip,uLock;varying vec3 vWorldP;varying vec2 vBoardXY;varying vec2 vPcbUv;\n" +
-          MIRROR +
-          "\n" +
-          EM_PULSES,
+        "#include <common>\nuniform sampler2D uPcb,uDetail;uniform float uCircuit,uComplete,uBusPulse,uScr,uT,uDip,uLock;varying vec3 vWorldP;varying vec2 vBoardXY;varying vec2 vPcbUv;\n" +
+          MIRROR,
       )
       .replace(
         "#include <color_fragment>",
@@ -303,7 +279,6 @@ vPcbUv=uv;`,
  float reg=pcbE.b;
  float isT=smoothstep(.75,.95,reg);
  float isBus=smoothstep(.35,.65,reg)*(1.-isT);
- float L=1.-smoothstep(uLock-2.5,uLock,length(vBoardXY-vec2(0.,uY0)));L*=step(.01,uLock);
 
  // Starts 100% disabled/non-glowing at uCircuit = 0 -> progressively completes trace-by-trace!
  float litOn=smoothstep(ord-.022,ord+.022,uCircuit)*step(.005,uCircuit);
@@ -317,13 +292,11 @@ vPcbUv=uv;`,
  vec3 tColor=mix(neonDeep,neonElectric,smoothstep(.15,.72,trE));
  tColor=mix(tColor,neonCore,smoothstep(.82,.99,trE)*uComplete);
 
- // Outer motherboard traces carry subtle neon-blue / section-tinted energy; central T glows like logo.png!
+ // Outer motherboard traces carry subtle neon-blue energy; central T glows like logo.png!
  vec3 outerColor=mix(neonElectric,uGlow,.55);
  vec3 traceCol=mix(outerColor,tColor,isT);
 
- // Radial completion surge expanding out from the central T chip once the entire circuit closes
  float distDie=length(vBoardXY-vec2(2.0,-4.5));
- float surgeRing=uSurge*exp(-abs(distDie-uSurge*46.)*.22)*1.9;
 
  // Scroll-triggered high-speed data-bus pulse racing from central T chip -> PCIe x16 connector!
  float busProgress=clamp((vBoardXY.y-(-4.5+16.0))/(uY0-(-4.5+16.0)),0.,1.);
@@ -331,7 +304,7 @@ vPcbUv=uv;`,
 
  float baseLum=mix(.14,.42,isBus);
  baseLum=mix(baseLum,1.75+uScr*.45,isT);
- float steady=(baseLum*(.55+.45*uComplete)+packet*mix(.25,.70,isT)+headSpark*2.4+surgeRing+busWave)*litOn;
+ float steady=(baseLum*(.55+.45*uComplete)+packet*mix(.25,.70,isT)+headSpark*2.4+busWave)*litOn;
 
  // Central T logo stays 100% intact and glowing on every stop (and rides rigidly atop the 3D lifting CPU die!)
  totalEmissiveRadiance+=traceCol*trE*steady;
@@ -347,22 +320,6 @@ vPcbUv=uv;`,
      : `float rimDist=abs(max(abs(vBoardXY.x-2.0),abs(vBoardXY.y+4.5))-15.75);
  float socketRim=exp(-rimDist*1.05)*uScr;
  totalEmissiveRadiance+=mix(vec3(.24,.52,1.0),uGlow,.55)*socketRim*1.15;`
- }
-
- // Physics-accurate PCB circuit-atom EM waves: propagate OUT along 45-deg traces & atom lattice, then reflect BACK IN!
- vec2 em=emWave(vBoardXY)*(1.-L);
- vec3 pulseHue=mix(neonElectric,uGlow,.5)+vec3(.18,.26,.34);
- totalEmissiveRadiance+=pulseHue*em.x*trE*litOn*1.35;
- // Quantized silicon circuit-atom lattice dots shimmer crisply inside the outward+inward EM wavefront!
- float atomMask=(1.-isT*.82)*step(.01,uCircuit);
- totalEmissiveRadiance+=mix(neonCore,pulseHue,.45)*em.y*atomMask*.58;
-
- // Continuous single-line living electricity puzzle solver gliding across the PCB (independent of click/hover ripples!)
- ${
-   isDieTop
-     ? ""
-     : `vec3 runE=texture2D(uRunner,vPcbUv).rgb;
- totalEmissiveRadiance+=runE*(1.95+trE*.75)*step(.05,uCircuit);`
  }
 
  // Glowing PCIe x16 gold-pin slot line lighting up right as each display deploys out of the connector!
@@ -431,10 +388,7 @@ vPcbUv=uv;`,
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying vec3 vP,vN;varying vec2 vCell;varying float vPart,vLz,vJit,vAir,vOn;\n" +
-          MIRROR +
-          "\n" +
-          EM_PULSES,
+        "#include <common>\nvarying vec3 vP,vN;varying vec2 vCell;varying float vPart,vLz,vJit,vAir,vOn;\n" + MIRROR,
       )
       .replace(
         "#include <color_fragment>",
@@ -448,10 +402,8 @@ vPcbUv=uv;`,
       .replace(
         "#include <emissivemap_fragment>",
         `vec3 N=normalize(vN),V=normalize(cameraPosition-vP);
- // Subtle under-chip solder-joint illumination strictly when an EM circuit-atom pulse sweeps beneath
- vec2 hwEm=emWave(vCell);
  float edgeBase=smoothstep(.30,.02,vLz)*(1.-vAir);
- totalEmissiveRadiance+=uGlow*(edgeBase*(hwEm.x*1.15+.025*vOn));
+ totalEmissiveRadiance+=uGlow*(edgeBase*.025*vOn);
  if(uLum>.002){
    float f=uY0-vP.y;
    vec3 C=vec3(clamp(vP.x,-uDs.x*.4,uDs.x*.4),uY0,uDz+uDs.y*.6)-vP;
@@ -500,20 +452,19 @@ vPcbUv=uv;`,
       uniforms: U,
       vertexShader:
         "varying vec3 P;void main(){P=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}",
-      fragmentShader: `varying vec3 P;uniform float uLock,uT;${MIRROR}\n${EM_PULSES}
+      fragmentShader: `varying vec3 P;uniform float uLock,uT;${MIRROR}
  void main(){
    float d=length(P.xy-vec2(0.,uY0)),m=smoothstep(uLock,uLock-1.2,d)*step(.01,uLock);
    if(m<.004)discard;
    vec3 N=vec3(0.,0.,1.),V=normalize(cameraPosition-P);
    float F=.06+.94*pow(1.-max(dot(N,V),0.),2.8);
    vec3 r=mirror(P,N,V,.18)*F*1.55;
-   // Rigid polarized micro-louver optical privacy grid + crisp impact deflection rings
+   // Rigid polarized micro-louver optical privacy grid (clean armored glass — zero ripples)
    float louver=smoothstep(.88,.98,abs(sin(P.x*7.5)))*.10+smoothstep(.92,.99,abs(sin(P.y*7.5)))*.05;
-   vec2 shEm=emWave(P.xy);
    float e=exp(-abs(d-uLock+.6)*1.1);
    vec3 H=normalize(V+normalize(vec3(-.42,.62,.5)));
    float s=pow(max(dot(N,H),0.),200.);
-   vec3 c=r+vec3(.74,.90,1.0)*(s*.55+shEm.y*.38)+uGlow*(e*1.35+louver*.35+shEm.x*.42+.008);
+   vec3 c=r+vec3(.74,.90,1.0)*(s*.55)+uGlow*(e*1.35+louver*.35+.008);
    float f=1.-haze(P.xy);
    gl_FragColor=vec4(c*m*f,m*f*(.11+F*.24+louver*.14));
  }`,
@@ -1038,14 +989,11 @@ vPcbUv=uv;`,
 
   let now_: Screen | null = null;
   let riseNow = 0;
-  let lastCell: Point | null = null;
   let sec = 0;
   let cur = 0;
   let lockNow = 0;
 
   let circuitAge = calm ? 4.0 : 0.0;
-  let surgeTimer = 0.0;
-  let surgeFired = calm;
 
   const aim = (x: number, y: number) => {
     nd.set((x / vw) * 2 - 1, 1 - (y / vh) * 2);
@@ -1084,11 +1032,8 @@ vPcbUv=uv;`,
       const s = onShow(e.clientX, e.clientY);
       const c = s ? [s.x, Y0 - 2.2] : at(e.clientX, e.clientY);
       if (!c) return;
-      emitPulse(c[0], c[1], locked() ? 1.25 : 1.15, locked() ? 1.15 : 1.75);
       if (sec === 0 && !s && Math.abs(c[0] - dieCX) < dieHalf && Math.abs(c[1] - dieCY) < dieHalf) {
         circuitAge = 0;
-        surgeFired = false;
-        surgeTimer = 0;
       }
     },
     { signal },
@@ -1103,7 +1048,6 @@ vPcbUv=uv;`,
       } else if (sec === 3 && onShow(e.clientX, e.clientY)) {
         const curStep = story(cur).vaultStep;
         vaultHand = curStep >= 2 ? 0 : curStep + 1;
-        emitPulse(0, Y0 - 2.5, 1.2, 1.6);
       }
     },
     { signal },
@@ -1116,7 +1060,6 @@ vPcbUv=uv;`,
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (locked() && e.key.length === 1 && e.key !== " ") {
         touches++;
-        emitPulse((Math.random() - 0.5) * 32, Math.random() * 16 - 4, 1.15, 1.05);
       }
     },
     { signal },
@@ -1153,7 +1096,6 @@ vPcbUv=uv;`,
     pick = i;
     rows.forEach((b, k) => b.classList.toggle("on", k === i));
     fireBusPulse();
-    emitPulse(0, Y0 - 2.0, 1.05, 1.5);
   };
   rows.forEach((b, k) => b.classList.toggle("on", !k));
   const listEl = $("list");
@@ -1222,15 +1164,11 @@ vPcbUv=uv;`,
   let calibreTimer = 0;
   let audioTimer = 0;
   let camNow: View | null = null;
-  let lastRise = 0;
   let soaked = 0;
   let audioDrawAcc = 0;
   let contactDrawAcc = 0;
-  let lastHoverPulse = -1e9;
-  let voice = 0;
   let lastVaultStep = -1;
   let wasLocked = false;
-  let wasEnclaveOpen = false;
 
   /* Cohesive Technited Minds neon-blue / sapphire / electric-indigo palette (ZERO green waves!) */
   const GLOW: Record<number, [number, number, number]> = {
@@ -1270,24 +1208,11 @@ vPcbUv=uv;`,
     /* Progressive circuit ignition: 0.0..0.3s totally disabled -> 0.3..2.7s circuit builds -> 2.7s+ neon-blue T glows! */
     if (!calm) {
       circuitAge += dt;
-      const prog = ss(0.3, 2.7, circuitAge);
-      U.uCircuit.value = prog;
+      U.uCircuit.value = ss(0.3, 2.7, circuitAge);
       U.uComplete.value = ss(2.55, 3.05, circuitAge);
-      if (prog >= 0.995 && !surgeFired) {
-        surgeFired = true;
-        surgeTimer = 0.001;
-        emitPulse(dieCX, dieCY, 1.35, 2.0);
-      }
-      if (surgeTimer > 0 && surgeTimer < 1.3) {
-        surgeTimer += dt;
-        U.uSurge.value = surgeTimer / 1.3;
-      } else {
-        U.uSurge.value = 0;
-      }
     } else {
       U.uCircuit.value = 1;
       U.uComplete.value = 1;
-      U.uSurge.value = 0;
     }
 
     /* High-speed PCIe data-bus charge pulse when scrolling between hardware stops */
@@ -1321,7 +1246,6 @@ vPcbUv=uv;`,
       jump.forEach((b) => b.setAttribute("aria-current", String(+b.dataset.j! === i)));
       if (!first && i >= 1 && i <= 6) {
         fireBusPulse();
-        emitPulse(i === 6 ? dieCX : 0, i === 6 ? dieCY : Y0 - 1.8, 1.15, 1.8);
       }
     }
     hint();
@@ -1369,16 +1293,9 @@ vPcbUv=uv;`,
       }
     }
 
-    const dr = riseNow - lastRise;
-    const crossedRise = lastRise <= 0.14 && riseNow > 0.14;
-    lastRise = riseNow;
-
     if (now_) {
       const H = now_.H;
       const w = now_.W;
-      if (crossedRise && dr > 0 && !calm) {
-        emitPulse(0, Y0 - 1.4, 0.95, 1.65);
-      }
 
       // Smooth precision rise straight out of the physical PCIe x16 connector slot (z = 1.15 rests cleanly in the slot!)
       const easedRise = riseNow * riseNow * (3 - 2 * riseNow);
@@ -1410,23 +1327,11 @@ vPcbUv=uv;`,
       drawCardVault(vaultCtx, 1120, 780, s.vaultStep);
       vaultTex.needsUpdate = true;
       if (now_ === VAULT) soak(VAULT);
-      if (s.vaultStep > 0) emitPulse(0, Y0 - 2.5, 1.15, 1.6);
     }
 
     halo.visible = !!now_ && riseNow > 0.01;
     u.uLum.value = now_ ? riseNow * now_.gain : 0;
     u.uDip.value = now_ ? ss(0.05, 0.5, riseNow) : 0;
-
-    /* Clean periodic hardware clock-sync EM circuit-atom pulses on Contact (other sections use the continuous electricity solver!) */
-    if (now_ === CONTACT && riseNow > 0.78 && !calm && (voice -= dt) < 0) {
-      voice = 2.8;
-      emitPulse(dieCX, dieCY, 0.72, 2.15);
-    }
-
-    /* Advance continuous single-line PCB electricity puzzle solver (always moving across the circuit board!) */
-    if (!calm) {
-      runner.update(dt, U.uComplete.value * (1 - lockNow * 0.35));
-    }
 
     flag("calibre-0", calibreTimer < 3.0);
     flag("calibre-1", calibreTimer >= 3.0);
@@ -1456,13 +1361,6 @@ vPcbUv=uv;`,
     /* Synchronized CAD exploded-view elevation of the flanking VRM heatsink fin block */
     vrmGroup.position.set(dieCX - dieHalf - 9.2 - scrEase * 1.8, dieCY, scrEase * 4.6);
 
-    /* Trigger crisp electromagnetic circuit-atom pulses on Hardware Enclave unlatch & precision re-dock */
-    const enclaveOpen = s.scr > 0.58;
-    if (enclaveOpen !== wasEnclaveOpen) {
-      wasEnclaveOpen = enclaveOpen;
-      emitPulse(dieCX, dieCY, enclaveOpen ? 1.3 : 1.05, enclaveOpen ? 1.9 : 1.6);
-    }
-
     lamp.intensity = scrEase * 360;
     u.uLock.value = lockNow * 96;
     glass.visible = lockNow > 0.004;
@@ -1481,35 +1379,6 @@ vPcbUv=uv;`,
     sun.intensity = mix(1.65, 0.75, s.low) + scrEase * 0.75;
     u.uBg.value.set(0.0012, 0.0015, 0.0022);
     sky.setRGB(0.0012, 0.0015, 0.0022);
-
-    if (ptr.on && ptr.moved && !calm && !isModalOpen()) {
-      const c = onShow(ptr.x, ptr.y) ? null : at(ptr.x, ptr.y);
-      if (c && Math.abs(c[0]) < GW / 2 && Math.abs(c[1]) < GH / 2) {
-        const distMoved = lastCell ? Math.hypot(c[0] - lastCell[0], c[1] - lastCell[1]) : 99;
-        if (n - lastHoverPulse > 280 && distMoved >= 5.5) {
-          emitPulse(c[0], c[1], locked() ? 0.65 : 0.72, locked() ? 1.15 : 1.65);
-          lastHoverPulse = n;
-          lastCell = c;
-        }
-      } else {
-        lastCell = null;
-      }
-      ptr.moved = false;
-    }
-
-    /* Advance active electromagnetic circuit-atom pulses (outward TX -> inward RX reflection) */
-    if (!calm) {
-      for (let k = 0; k < PULSE_COUNT; k++) {
-        const pl = pulseData[k];
-        if (pl.z > 0 && pl.z < 1) {
-          pl.z += dt / pulseDur[k];
-          if (pl.z >= 1) {
-            pl.z = 1;
-            pl.w = 0;
-          }
-        }
-      }
-    }
 
     /* Weighted, cinematic hardware camera crane (swoops smoothly over open CPU Hardware Enclave on Adrish -> CardVault!) */
     const hi = cur > 4.5 ? TOP.end : TOP.hero;
