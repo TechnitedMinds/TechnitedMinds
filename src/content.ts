@@ -50,12 +50,12 @@ export const products: ProductScene[] = [
   {
     id: "adrish",
     name: "Adrish",
-    tag: "Highlight · Interview Co-Pilot",
+    tag: "Highlight · Interview Agent",
     highlight: true,
-    specs: ["macOS & Windows", "Hidden on Screen Share", "Live Coding"],
+    specs: ["macOS & Windows", "Live Coding", "Voice Guidance"],
     lines: [
-      "Live coding help right below your camera.",
-      "Hidden from screen share. Only you see it.",
+      "Real-time coding and voice guidance on desktop.",
+      "Built as a live interview agent for macOS and Windows.",
     ],
     action: "Open Adrish",
     href: "https://adrish.app",
@@ -144,9 +144,9 @@ export const contact = {
 
 export const hints = {
   hero: "Scroll to explore",
-  locked: "Screen share shield on — click or type to test.",
-  lockedTouch: "Screen share shield on — tap to test.",
-  stopped: (n: number) => `${n} ${n === 1 ? "tap" : "taps"} blocked.`,
+  locked: "Live Interview Agent view — scroll to continue.",
+  lockedTouch: "Live Interview Agent view — swipe to continue.",
+  stopped: (n: number) => `${n} ${n === 1 ? "tap" : "taps"} logged.`,
   vaultUnlock: "Click screen to unlock.",
   vaultUnlockTouch: "Tap screen to unlock.",
   vaultFlip: "Click card to flip.",
