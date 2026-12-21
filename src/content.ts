@@ -52,13 +52,13 @@ export const products: ProductScene[] = [
     name: "Adrish",
     tag: "Highlight · Interview Co-Pilot",
     highlight: true,
-    specs: ["Mac Desktop", "Hidden on Screen Share", "Live Coding"],
+    specs: ["macOS & Windows", "Hidden on Screen Share", "Live Coding"],
     lines: [
       "Live coding help right below your camera.",
       "Hidden from screen share. Only you see it.",
     ],
-    action: "Request Early Access",
-    inquirySubject: "Early access inquiry — Adrish",
+    action: "Open Adrish",
+    href: "https://adrish.app",
   },
   {
     id: "cardvault",
